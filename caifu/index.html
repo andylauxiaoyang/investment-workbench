@@ -1794,7 +1794,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 <!-- fw2_v1112_dd_hist_allpool（用户 2026-11-25「按照你建议继续」，落地 A 展示补全 + B 全池逐日对照，默认仍保留当前最深 10）：
       A「区间曾深」：监测卡头部加切换，按 [from,to] 逐日维护此前最高收盘（峰值可早于区间起点，与 ddArrOf 同口径）算区间最深；列出曾≥起始档位、但当前已修复而被焦点视图隐藏的指数（本次 63 只中 16 只曾≥70%，当前仅 4 只仍≥70%，5 只已修复到 <60%）。
       B「全池59（逐日机会）」：回测方式第三档；境内 59 只全部进入逐日机会集，不按今天回撤预选；每只只在自己回撤≥起始档位时买；同日先卖后买，再按当日回撤深→浅分配资金，现金不足跳过并计数；仍不含 4 只境外。默认仍为「当前最深 10」，且加 look-ahead 提示；换口径即清空旧结果，全池点行改为切单指数。 -->
-<!-- fw2_v1157_grid_disc_sf（2026-11-27 用户六条回复「按照你建议顺序继续做」）：①网格「已用金额」接 ttskill TRADE_QUERY 买入成交流水——新增 gen_grid_usage.py 写 holdings-data.json 顶层 gridUsage（2024-01-01 起、statu=2、23 只、169 笔），并挂进 refresh_all 串行链；前端 gdUsage 优先读内嵌 gridUsage，卡片显示已用/上限/剩余/笔数/最近买入日；②网格关闭后 T13 网格跟踪仍保留一行「已关闭 · 不生成网格买入」，不再整行消失；③确认「网格预算独立、网格买入份额市值仍计入所在桶」口径，不做份额级拆分；④发现层扩到六源——新增持仓 24 条与策略工厂候选 15 条，共 160 条/去重 137 只，gen_discovery 挂进 refresh_all；⑤策略工厂 v2 补四项：动量轮动（全池 Top N）、等权基准（全池月度再平衡）、3×3 参数敏感性、localStorage 落盘 + 导出 JSON；⑥T2b 定稿：分母统一单只决策权重、T17 先于 T2b、−15% 直接清剩余（不再留 1/4），SIGNAL_REGISTRY 同步。未动回测引擎逐位结果、信号阈值判定、P2-9/P2-11 买入冻结。 --><!-- fw2_v1158_grid_since_sf_lookahead（2026-11-27 用户「继续」）：①网格「已用」改为逐只起算日口径——`gen_grid_usage.py` 增逐笔 `buys` 日期/金额，`holdings-data.json.gridUsage.funds[code].buys` 落盘；前端 `GD_PLAN_START=2026-11-27`、`gdUsage(code,since)` 只统计起算日后的成功买入，历史买入仍作成本参考、不占网格预算；逐只卡脚注显示「自 YYYY-MM-DD」，新增「从今天重算」按钮（只改配置 since，不动持仓/流水），暂停再开不重置已有起算日；无逐笔日期的旧数据回退全窗并标「近似」。②策略工厂修同日收盘前视——动量打分改用 `ii-1` 前一交易日为 p1、`ii-1-look` 为 p0，当日收盘成交；月份键改 `year*12+month` 防跨年同月误判；新增「组合池」下拉 `pit 当时可用 / fixed 固定起点池`，结果头显示「池 N 只 · 口径」，敏感性继承该口径，页脚按所选池说明。③修 v1156 遗留：网格页签未加入 `switchStratTab` 的懒渲染名单，点「网格计划」只切显示不调 `gdRender` → 空白；已补 `name === 'gd'`。④修首屏竞态：`?view=strategy` 早于策略脚本执行时 `renderStrategyView` 未导出即被调用，现 guard + `load` 后补渲染，避免控制台 ReferenceError。未动：回测成交规则与统计口径、信号阈值、T13 判定、发现层。 --><!-- fw2_v1159_sf_default_fixed（2026-11-27 用户「②可以」）：策略工厂「组合池」默认改为 fixed 固定起点池（起点已有），pit 仍可手动切换；只改默认值与文案，不动 sfPortBacktest 的 t−1 信号/当日收盘成交、费率、现金、基准与敏感性继承。 --><!-- fw2_v1160_grid_budget_6000（2026-11-27 用户「按照你建议」＝A 保守）：网格计划默认只开 7 只并按持仓分档——012920 ¥1,500 / 001015 ¥1,000 / 160422 ¥1,000 / 000307 ¥1,000 / 022438 ¥500 / 012761 ¥500 / 023917 ¥500，合计上限 ¥6,000；其余持仓默认关闭，避免给 ¥37 碎片配 ¥10,000 上限。一次全触发 7×¥500＝¥3,500，现金约 ¥7,721。只改逐只默认配置与 T13 读取路径，不改全局 gridFund=10,000、回测引擎、持仓/交易流水。同时修网格卡过滤：旧 `/货币|活期宝|现金/` 把 023917 的「自由现金流」误判成现金，且 `status=off` 的 012761/023917 被整卡隐藏；现金改只认 assetType/cat（名称只认活期宝/货币基金/现金宝），台账 off 但账户仍有份额的照常显示，卡片 22→24、7 只默认全部可见。 --><!-- fw2_v1165_account_xirr（2026-11-28 用户「采用成本口径简单年化，不是资金加权 IRR，需要加权」）：把波动率卡首行「组合实际年化收益」由 v1164 的「持有收益/成本」简单年化 +7.34% 换成账户级资金加权年化（XIRR）——期初 2025-10-31 账户总资产 ¥75,267.90、期末 2026-11-25 ¥20,541.42，期间 22 笔银行充值/取现外部流水（累计充值 ¥101,960、累计取现 ¥156,888.85、净流出 ¥54,928.85），求得 XIRR +0.52%；账户内卖出回活期宝、活期宝转基金不计。新增 `edit_work/gen_account_xirr.py` 可复算并写 `data/account-xirr.json`，前端优先读内嵌 `window.ACCOUNT_XIRR`，无快照才回退成本口径并标注。 --><!-- fw2_v1166_grid_index_dedupe（2026-11-28 用户「策略执行-网格计划里面，同一个指数的基金只显示一个（金额最大的），其他的不显示」）：网格计划卡按跟踪指数去重——同一指数只显示当前持仓市值（holdRows 的 mv）最大的一只，其余同指数基金不再渲染；新增 gdIndexKey/gdDedupeRows，优先用 peBench 映射，其次按基金名识别纳指100/标普500/沪深300/创业板50/中证A500/上证红利/日经225/国证自由现金流/黄金，识别不了的同码单独成组。只影响显示，逐只配置与 T13 网格跟踪（网格买入）判定仍保留；不删配置、不合并预算、不改持仓/流水。 --><!-- fw2_v1167_grid_tab_retire（2026-11-28 用户拍板）：独立「网格计划」页签删除，网格降为持仓信号里的执行提示。 --><!-- fw2_v1168_t13_all_holdings（2026-11-28 用户「全部持仓都纳入 T13 提示；同一指数只显示金额最大的」） --><!-- fw2_v1173_barbell_label（2026-11-29 用户「这个名字应该是杠铃资产配置吧」）：策略执行首颗页签「四桶资产配置」→「杠铃资产配置」；四档 40/35/10/15 与 T10 杠铃再平衡口径不变，只改可见页签名。 --><!-- fw2_v1174_strategy_aux_placement（2026-11-30 用户「这俩个是不是不应该放在这里？」）：研究工具条只留「策略复盘」；「参数母版」收进回测面板顶部的「回测配套」行；「等权基准（对照）」收进每个择时策略页标题下方作为对照组入口；页签数量、回测引擎、阈值与结果全部不变。 --><!-- fw2_v1175_review_tab（2026-11-30 用户「策略复盘作为单独一个子模块展示，放在杠铃资产配置后面」）：策略复盘从研究工具条移为第 2 个一级页签；工具条退役；参数母版与等权基准保持 v1174 的各自场景入口；8→9 页签，538 窄屏 5+4。 --><span id="verBadge" class="ver-badge">v1175</span><!-- fw2_v1172_strategy_tools：策略执行页签只留具体策略与策略回测（8 个），等权基准/参数母版/策略复盘改为研究工具条入口；V11 赔率狙击名称不动。 --><!-- fw2_v1171_strategy_ia：策略执行只留具体策略与策略回测——「策略工厂」拆成三个可交易策略页签（波动率目标/趋势跟踪/动量轮动），等权基准降为对照工具，「V11 赔率狙击」按内容改名「赔率狙击」；四策略共用 #stp-sf 面板、各有独立本机结果键。 --><!-- fw2_v1170_cmd_resolve（2026-11-29）：数据管理六轨指令实跑稽核闭环——①全域轨补跑 gen_sec_daily.py（证券化率日频不再只挂周轨）；②`verify_sync.py` 波动率卡期望标记由旧「波动率对比」同步为现役「波动率监控」，修掉每次发布必报的缺标记；③资料库回拉遇 E_NOT_WORKBUDDY / token 过期按 SKIP（不再把「非宿主通道」误判为页面漂移）；④`refresh_all.py` 在 --allow-partial-publish 下，若只有 4 个历史基线静态审计 FAIL、数据步骤全 rc=0，返回 0 并打 REFRESH_ALL_AUDIT_ONLY_WARN，`dm-cmd-audit` 仍硬阻断。只改指令/审计/退出语义，不改数据口径与前端业务。 --><!-- fw2_v1164_tgt_volcap_return（2026-11-27 用户三项选择「暂时只监控 / 放入总纲 / 展示组合实际年化收益」）：①20% 波动率上限仍只监控，不冻结买入；②VOL_CAP 从硬编码改为投资总纲 fw2_tg_thesis.volCap（4 键 schema），总纲阈值表第 1 组加「波动率上限」行，改完波动率卡即时重绘；③波动率卡新增「组合实际年化收益」读数（账户累计持有收益/累计成本，首笔买入至最新净值，含已实现与现金 0 收益；成本口径简单年化，不是资金加权 IRR——外部现金流台账 0 笔），并保留「当前配置回溯」作为参考（历史权重按当时可用净值归一，非账户实际持仓）。 --><!-- fw2_v1163_vol_cap20（2026-11-27 用户定「年化收益目标 10%、波动率 20% 以内」）：波动率卡由 v1161 的 10/15 参考带改为 20% 监控上限（≥20% 超上限），10% 明确标注为投资总纲年化收益目标、不是波动率线；只读监控，不冻结买入、不改任何交易闸门。 --><!-- fw2_v1162_vol_whatif（2026-11-27 用户「继续」）：在 v1161 只读波动率卡下方新增 012920 减仓 what-if——按总资产权重（含现金）假设降到 20%/15%/0，释放市值全部转现金、不买入、不改其他仓位，复用 portReturns 重算 60/120/250 日年化波动；只做风险测算，不构成卖出建议，不冻结买入、不改 P2-9/P2-11、不改任何交易闸门或 signalEvalAll 判定。当前读数：26.1%→20.0% 约卖 ¥1,252，60/120/250=10.52/15.33/13.10；→15.0% 约卖 ¥2,279，9.34/13.19/11.32；清仓约 ¥5,361，6.15/7.20/6.51。 --><!-- fw2_v1161_vol_monitor（2026-11-27 用户「波动率对我的投资特别重要，需要控制波动率」→ 选「先只监控预警」）：持仓页底部波动率卡由单一 20 日组合 vs 沪深300，扩成只读监控：①60/120/250 日组合年化波动（最后 N 个日收益样本 std×√252），参考带 <10% 正常 / 10–15% 预警 / ≥15% 高位；②120 日协方差近似的风险贡献 Top5（权重、单只波动、占非现金方差），只做排序提示；③不冻结买入、不改 P2-9/P2-11、不改任何交易闸门或 signalEvalAll 判定；④20 日曲线仍保留。 --><!-- fw2_v1156_grid_indep（2026-11-27 用户「按照你建议逐个做」第 4 项「网格升级独立；核心-卫星不重复，杠铃已经是」）：①策略执行新增第 9 个子页签「网格计划」（data-st=gd / #stp-gd），逐只配置步进/单笔/累计上限/资金来源；②T13 网格跟踪优先读 C.grid.pf[code]，未配置回落全局纲领，关闭该只则不出 T13 行；③逐只配置存 localStorage fw2_grid_plan_v1，只存配置、不写交易流水/持仓/交易状态、不下单；④边界卡明确「四档杠铃已是核心-卫星，不另建卫星仓」「网格预算独立，但网格份额市值仍计入所在桶实际占比」；⑤顺带修投资总纲「变更记录」旧格式条目显示 `undefined undefined→` 的问题。 --><!-- fw2_v1155_discovery_layer（2026-11-27 用户「按照你建议逐个做」第 3 项「标的池统一为发现层」）：①新增手工轨生成器 gen_discovery.py，把四源候选统一登记为 data/discovery-registry.json——V11 赔率狙击 15（就绪 3）/ 深跌买入 55（自峰回撤≥30%，≥70% 4 只，8 只未到 30% 不登记）/ 自选池 11 / 筛选池 40，共 121 只、跨源同码 0；②投资总纲（投资逻辑）页尾新增「发现层 · 统一候选登记」只读卡，按「就绪/深跌→观察→筛选池→自选」列前 12 条，给来源/状态/强度/数据日/说明与「去 V11 赔率狙击 / 去深跌买入」跳转；③边界：只登记候选，不接预算、不生成买卖指令、不写持仓/交易台账，预算与执行仍在策略执行与各层规则；④发布清单新增 caifu/data/discovery-registry.json，docs/data-ledger.json 登记为手工轨（43 datasets）。未动 signalEvalAll、阈值、三态、回测引擎、T2b/T17 与策略工厂。--><!-- fw2_v1153_t2b_t17（2026-11-27 用户「按照你建议逐个做」第 1 项）：①T2b 条件化峰值回撤止盈——只对峰涨 ≥50% 且单只决策权重 ≤20% 的持仓，自峰回撤 10% 卖半、15% 再卖半、破 MA200 清剩余；T2 全局版仍默认关，避免震荡市反复卖半。②T17 单只超配削峰——复用 P2-9 holdP2GateData 的决策权重口径，单只 >20% 建议卖超配部分、降回 20%；只建议不自动卖，账户总资产口径同时显示但不混用。③两条均登记 SIGNAL_REGISTRY、ACT_PRIO（T17 rank22、T2b rank25，T2 之后 R7 之前）、ACT_SLA T+1、_SELL 互斥与投资总纲 LOGIC_EFF/MEAN/WHERE。**未动**：T2 全局默认关、T1/T4/T16 判定、回测引擎、P2-9 买入冻结逻辑。 --><!-- fw2_v1152_data_debt_src（2026-11-27 数据债第1项：仅数据管理页四行源描述同步，无判定/布局改动；数据文件见 data/） --><!-- fw2_v1151_p2_dd_backfill（2026-11-27 用户「按照你建议继续做」）：回撤账本支持基准日后总资产补记 + JSON 导入；基准日前仍不可判。 --><!-- fw2_v1150_p2_dd_exec（用户 2026-11-27「按照你的建议做」）：P2-9 实际回撤 A+ 接执行——今日总资产为初始高水位，逐数据日记总资产/净出入金，HWM 按出入金调整；前 20 个数据日只读，满 20 后 ≤−15% 冻结全组合新增买入、≤−20% 只做减仓评估；不自动卖、不写交易状态、不伪造历史。 --><!-- fw2_v1149_p2_stress_exec（用户 2026-11-27「接」）：P2-9 压力 20pp 接执行层，只在压力拖累 >20pp 时冻结最大单只买入，其他标的/补其他桶不冻；实际回撤仍缺可审计历史高水位，不接执行、不伪造 0%。 --><!-- fw2_v1148_term_soft_prompt（用户 2026-11-27「V1/深跌买入接门禁、软命中只提示、P2-9/P2-11 双原因同屏」）：①V1 波动赶底与深跌买入（研究页）接入 P2-11 终止风险门禁；②软命中改为只提示、不冻结，只有硬命中冻结买入；③P2-9 单只集中度与 P2-11 终止风险同时命中时，执行列/标题/行动方案同屏两条原因。历史注释与 v1147 保持不变。--><!-- fw2_v1147_term_gate_exec（用户 2026-11-27「从只读提示接成真正买入过滤」）：P2-11 终止风险闸门接执行层。在 v1146 只读卡基础上，对 T7 回撤补仓 / T13 网格跟踪（网格买入）/ T12 距历史低点 / T8 估值加仓 增加：终止样本同名同码、净值断档 >45 天、规模 <0.5 亿、暂停/终止申购（硬/软）、3 年落后近似基准 ≥30pp、前十集中度 ≥70% 且落后 ≥20pp 检查；命中时交易信号页买入按钮置灰并标「终止风险冻结」。历史不足 3 年只记「数据不足」，不冻结、不伪装通过；不自动卖、不写交易状态、不改 signalEvalAll 阈值判定。 -->
+<!-- fw2_v1157_grid_disc_sf（2026-11-27 用户六条回复「按照你建议顺序继续做」）：①网格「已用金额」接 ttskill TRADE_QUERY 买入成交流水——新增 gen_grid_usage.py 写 holdings-data.json 顶层 gridUsage（2024-01-01 起、statu=2、23 只、169 笔），并挂进 refresh_all 串行链；前端 gdUsage 优先读内嵌 gridUsage，卡片显示已用/上限/剩余/笔数/最近买入日；②网格关闭后 T13 网格跟踪仍保留一行「已关闭 · 不生成网格买入」，不再整行消失；③确认「网格预算独立、网格买入份额市值仍计入所在桶」口径，不做份额级拆分；④发现层扩到六源——新增持仓 24 条与策略工厂候选 15 条，共 160 条/去重 137 只，gen_discovery 挂进 refresh_all；⑤策略工厂 v2 补四项：动量轮动（全池 Top N）、等权基准（全池月度再平衡）、3×3 参数敏感性、localStorage 落盘 + 导出 JSON；⑥T2b 定稿：分母统一单只决策权重、T17 先于 T2b、−15% 直接清剩余（不再留 1/4），SIGNAL_REGISTRY 同步。未动回测引擎逐位结果、信号阈值判定、P2-9/P2-11 买入冻结。 --><!-- fw2_v1158_grid_since_sf_lookahead（2026-11-27 用户「继续」）：①网格「已用」改为逐只起算日口径——`gen_grid_usage.py` 增逐笔 `buys` 日期/金额，`holdings-data.json.gridUsage.funds[code].buys` 落盘；前端 `GD_PLAN_START=2026-11-27`、`gdUsage(code,since)` 只统计起算日后的成功买入，历史买入仍作成本参考、不占网格预算；逐只卡脚注显示「自 YYYY-MM-DD」，新增「从今天重算」按钮（只改配置 since，不动持仓/流水），暂停再开不重置已有起算日；无逐笔日期的旧数据回退全窗并标「近似」。②策略工厂修同日收盘前视——动量打分改用 `ii-1` 前一交易日为 p1、`ii-1-look` 为 p0，当日收盘成交；月份键改 `year*12+month` 防跨年同月误判；新增「组合池」下拉 `pit 当时可用 / fixed 固定起点池`，结果头显示「池 N 只 · 口径」，敏感性继承该口径，页脚按所选池说明。③修 v1156 遗留：网格页签未加入 `switchStratTab` 的懒渲染名单，点「网格计划」只切显示不调 `gdRender` → 空白；已补 `name === 'gd'`。④修首屏竞态：`?view=strategy` 早于策略脚本执行时 `renderStrategyView` 未导出即被调用，现 guard + `load` 后补渲染，避免控制台 ReferenceError。未动：回测成交规则与统计口径、信号阈值、T13 判定、发现层。 --><!-- fw2_v1159_sf_default_fixed（2026-11-27 用户「②可以」）：策略工厂「组合池」默认改为 fixed 固定起点池（起点已有），pit 仍可手动切换；只改默认值与文案，不动 sfPortBacktest 的 t−1 信号/当日收盘成交、费率、现金、基准与敏感性继承。 --><!-- fw2_v1160_grid_budget_6000（2026-11-27 用户「按照你建议」＝A 保守）：网格计划默认只开 7 只并按持仓分档——012920 ¥1,500 / 001015 ¥1,000 / 160422 ¥1,000 / 000307 ¥1,000 / 022438 ¥500 / 012761 ¥500 / 023917 ¥500，合计上限 ¥6,000；其余持仓默认关闭，避免给 ¥37 碎片配 ¥10,000 上限。一次全触发 7×¥500＝¥3,500，现金约 ¥7,721。只改逐只默认配置与 T13 读取路径，不改全局 gridFund=10,000、回测引擎、持仓/交易流水。同时修网格卡过滤：旧 `/货币|活期宝|现金/` 把 023917 的「自由现金流」误判成现金，且 `status=off` 的 012761/023917 被整卡隐藏；现金改只认 assetType/cat（名称只认活期宝/货币基金/现金宝），台账 off 但账户仍有份额的照常显示，卡片 22→24、7 只默认全部可见。 --><!-- fw2_v1165_account_xirr（2026-11-28 用户「采用成本口径简单年化，不是资金加权 IRR，需要加权」）：把波动率卡首行「组合实际年化收益」由 v1164 的「持有收益/成本」简单年化 +7.34% 换成账户级资金加权年化（XIRR）——期初 2025-10-31 账户总资产 ¥75,267.90、期末 2026-11-25 ¥20,541.42，期间 22 笔银行充值/取现外部流水（累计充值 ¥101,960、累计取现 ¥156,888.85、净流出 ¥54,928.85），求得 XIRR +0.52%；账户内卖出回活期宝、活期宝转基金不计。新增 `edit_work/gen_account_xirr.py` 可复算并写 `data/account-xirr.json`，前端优先读内嵌 `window.ACCOUNT_XIRR`，无快照才回退成本口径并标注。 --><!-- fw2_v1166_grid_index_dedupe（2026-11-28 用户「策略执行-网格计划里面，同一个指数的基金只显示一个（金额最大的），其他的不显示」）：网格计划卡按跟踪指数去重——同一指数只显示当前持仓市值（holdRows 的 mv）最大的一只，其余同指数基金不再渲染；新增 gdIndexKey/gdDedupeRows，优先用 peBench 映射，其次按基金名识别纳指100/标普500/沪深300/创业板50/中证A500/上证红利/日经225/国证自由现金流/黄金，识别不了的同码单独成组。只影响显示，逐只配置与 T13 网格跟踪（网格买入）判定仍保留；不删配置、不合并预算、不改持仓/流水。 --><!-- fw2_v1167_grid_tab_retire（2026-11-28 用户拍板）：独立「网格计划」页签删除，网格降为持仓信号里的执行提示。 --><!-- fw2_v1168_t13_all_holdings（2026-11-28 用户「全部持仓都纳入 T13 提示；同一指数只显示金额最大的」） --><!-- fw2_v1173_barbell_label（2026-11-29 用户「这个名字应该是杠铃资产配置吧」）：策略执行首颗页签「四桶资产配置」→「杠铃资产配置」；四档 40/35/10/15 与 T10 杠铃再平衡口径不变，只改可见页签名。 --><!-- fw2_v1174_strategy_aux_placement（2026-11-30 用户「这俩个是不是不应该放在这里？」）：研究工具条只留「策略复盘」；「参数母版」收进回测面板顶部的「回测配套」行；「等权基准（对照）」收进每个择时策略页标题下方作为对照组入口；页签数量、回测引擎、阈值与结果全部不变。 --><!-- fw2_v1175_review_tab（2026-11-30 用户「策略复盘作为单独一个子模块展示，放在杠铃资产配置后面」）：策略复盘从研究工具条移为第 2 个一级页签；工具条退役；参数母版与等权基准保持 v1174 的各自场景入口；8→9 页签，538 窄屏 5+4。 --><span id="verBadge" class="ver-badge">v1176</span><!-- fw2_v1172_strategy_tools：策略执行页签只留具体策略与策略回测（8 个），等权基准/参数母版/策略复盘改为研究工具条入口；V11 赔率狙击名称不动。 --><!-- fw2_v1171_strategy_ia：策略执行只留具体策略与策略回测——「策略工厂」拆成三个可交易策略页签（波动率目标/趋势跟踪/动量轮动），等权基准降为对照工具，「V11 赔率狙击」按内容改名「赔率狙击」；四策略共用 #stp-sf 面板、各有独立本机结果键。 --><!-- fw2_v1170_cmd_resolve（2026-11-29）：数据管理六轨指令实跑稽核闭环——①全域轨补跑 gen_sec_daily.py（证券化率日频不再只挂周轨）；②`verify_sync.py` 波动率卡期望标记由旧「波动率对比」同步为现役「波动率监控」，修掉每次发布必报的缺标记；③资料库回拉遇 E_NOT_WORKBUDDY / token 过期按 SKIP（不再把「非宿主通道」误判为页面漂移）；④`refresh_all.py` 在 --allow-partial-publish 下，若只有 4 个历史基线静态审计 FAIL、数据步骤全 rc=0，返回 0 并打 REFRESH_ALL_AUDIT_ONLY_WARN，`dm-cmd-audit` 仍硬阻断。只改指令/审计/退出语义，不改数据口径与前端业务。 --><!-- fw2_v1164_tgt_volcap_return（2026-11-27 用户三项选择「暂时只监控 / 放入总纲 / 展示组合实际年化收益」）：①20% 波动率上限仍只监控，不冻结买入；②VOL_CAP 从硬编码改为投资总纲 fw2_tg_thesis.volCap（4 键 schema），总纲阈值表第 1 组加「波动率上限」行，改完波动率卡即时重绘；③波动率卡新增「组合实际年化收益」读数（账户累计持有收益/累计成本，首笔买入至最新净值，含已实现与现金 0 收益；成本口径简单年化，不是资金加权 IRR——外部现金流台账 0 笔），并保留「当前配置回溯」作为参考（历史权重按当时可用净值归一，非账户实际持仓）。 --><!-- fw2_v1163_vol_cap20（2026-11-27 用户定「年化收益目标 10%、波动率 20% 以内」）：波动率卡由 v1161 的 10/15 参考带改为 20% 监控上限（≥20% 超上限），10% 明确标注为投资总纲年化收益目标、不是波动率线；只读监控，不冻结买入、不改任何交易闸门。 --><!-- fw2_v1162_vol_whatif（2026-11-27 用户「继续」）：在 v1161 只读波动率卡下方新增 012920 减仓 what-if——按总资产权重（含现金）假设降到 20%/15%/0，释放市值全部转现金、不买入、不改其他仓位，复用 portReturns 重算 60/120/250 日年化波动；只做风险测算，不构成卖出建议，不冻结买入、不改 P2-9/P2-11、不改任何交易闸门或 signalEvalAll 判定。当前读数：26.1%→20.0% 约卖 ¥1,252，60/120/250=10.52/15.33/13.10；→15.0% 约卖 ¥2,279，9.34/13.19/11.32；清仓约 ¥5,361，6.15/7.20/6.51。 --><!-- fw2_v1161_vol_monitor（2026-11-27 用户「波动率对我的投资特别重要，需要控制波动率」→ 选「先只监控预警」）：持仓页底部波动率卡由单一 20 日组合 vs 沪深300，扩成只读监控：①60/120/250 日组合年化波动（最后 N 个日收益样本 std×√252），参考带 <10% 正常 / 10–15% 预警 / ≥15% 高位；②120 日协方差近似的风险贡献 Top5（权重、单只波动、占非现金方差），只做排序提示；③不冻结买入、不改 P2-9/P2-11、不改任何交易闸门或 signalEvalAll 判定；④20 日曲线仍保留。 --><!-- fw2_v1156_grid_indep（2026-11-27 用户「按照你建议逐个做」第 4 项「网格升级独立；核心-卫星不重复，杠铃已经是」）：①策略执行新增第 9 个子页签「网格计划」（data-st=gd / #stp-gd），逐只配置步进/单笔/累计上限/资金来源；②T13 网格跟踪优先读 C.grid.pf[code]，未配置回落全局纲领，关闭该只则不出 T13 行；③逐只配置存 localStorage fw2_grid_plan_v1，只存配置、不写交易流水/持仓/交易状态、不下单；④边界卡明确「四档杠铃已是核心-卫星，不另建卫星仓」「网格预算独立，但网格份额市值仍计入所在桶实际占比」；⑤顺带修投资总纲「变更记录」旧格式条目显示 `undefined undefined→` 的问题。 --><!-- fw2_v1155_discovery_layer（2026-11-27 用户「按照你建议逐个做」第 3 项「标的池统一为发现层」）：①新增手工轨生成器 gen_discovery.py，把四源候选统一登记为 data/discovery-registry.json——V11 赔率狙击 15（就绪 3）/ 深跌买入 55（自峰回撤≥30%，≥70% 4 只，8 只未到 30% 不登记）/ 自选池 11 / 筛选池 40，共 121 只、跨源同码 0；②投资总纲（投资逻辑）页尾新增「发现层 · 统一候选登记」只读卡，按「就绪/深跌→观察→筛选池→自选」列前 12 条，给来源/状态/强度/数据日/说明与「去 V11 赔率狙击 / 去深跌买入」跳转；③边界：只登记候选，不接预算、不生成买卖指令、不写持仓/交易台账，预算与执行仍在策略执行与各层规则；④发布清单新增 caifu/data/discovery-registry.json，docs/data-ledger.json 登记为手工轨（43 datasets）。未动 signalEvalAll、阈值、三态、回测引擎、T2b/T17 与策略工厂。--><!-- fw2_v1153_t2b_t17（2026-11-27 用户「按照你建议逐个做」第 1 项）：①T2b 条件化峰值回撤止盈——只对峰涨 ≥50% 且单只决策权重 ≤20% 的持仓，自峰回撤 10% 卖半、15% 再卖半、破 MA200 清剩余；T2 全局版仍默认关，避免震荡市反复卖半。②T17 单只超配削峰——复用 P2-9 holdP2GateData 的决策权重口径，单只 >20% 建议卖超配部分、降回 20%；只建议不自动卖，账户总资产口径同时显示但不混用。③两条均登记 SIGNAL_REGISTRY、ACT_PRIO（T17 rank22、T2b rank25，T2 之后 R7 之前）、ACT_SLA T+1、_SELL 互斥与投资总纲 LOGIC_EFF/MEAN/WHERE。**未动**：T2 全局默认关、T1/T4/T16 判定、回测引擎、P2-9 买入冻结逻辑。 --><!-- fw2_v1152_data_debt_src（2026-11-27 数据债第1项：仅数据管理页四行源描述同步，无判定/布局改动；数据文件见 data/） --><!-- fw2_v1151_p2_dd_backfill（2026-11-27 用户「按照你建议继续做」）：回撤账本支持基准日后总资产补记 + JSON 导入；基准日前仍不可判。 --><!-- fw2_v1150_p2_dd_exec（用户 2026-11-27「按照你的建议做」）：P2-9 实际回撤 A+ 接执行——今日总资产为初始高水位，逐数据日记总资产/净出入金，HWM 按出入金调整；前 20 个数据日只读，满 20 后 ≤−15% 冻结全组合新增买入、≤−20% 只做减仓评估；不自动卖、不写交易状态、不伪造历史。 --><!-- fw2_v1149_p2_stress_exec（用户 2026-11-27「接」）：P2-9 压力 20pp 接执行层，只在压力拖累 >20pp 时冻结最大单只买入，其他标的/补其他桶不冻；实际回撤仍缺可审计历史高水位，不接执行、不伪造 0%。 --><!-- fw2_v1148_term_soft_prompt（用户 2026-11-27「V1/深跌买入接门禁、软命中只提示、P2-9/P2-11 双原因同屏」）：①V1 波动赶底与深跌买入（研究页）接入 P2-11 终止风险门禁；②软命中改为只提示、不冻结，只有硬命中冻结买入；③P2-9 单只集中度与 P2-11 终止风险同时命中时，执行列/标题/行动方案同屏两条原因。历史注释与 v1147 保持不变。--><!-- fw2_v1147_term_gate_exec（用户 2026-11-27「从只读提示接成真正买入过滤」）：P2-11 终止风险闸门接执行层。在 v1146 只读卡基础上，对 T7 回撤补仓 / T13 网格跟踪（网格买入）/ T12 距历史低点 / T8 估值加仓 增加：终止样本同名同码、净值断档 >45 天、规模 <0.5 亿、暂停/终止申购（硬/软）、3 年落后近似基准 ≥30pp、前十集中度 ≥70% 且落后 ≥20pp 检查；命中时交易信号页买入按钮置灰并标「终止风险冻结」。历史不足 3 年只记「数据不足」，不冻结、不伪装通过；不自动卖、不写交易状态、不改 signalEvalAll 阈值判定。 -->
 <!-- fw2_v1145_p2_gate_exec（用户 2026-11-27「按照你建议继续」）：P2-9 单只集中度上限 20% 接执行层。只在交易信号页把最大非现金持仓（当前 012920）的买入类信号——T7 回撤补仓 / W2 回撤买入 / S2 回撤买入 / T8 估值加仓 / T13 网格跟踪（网格买入）/ R3 网格买 / V11 赔率狙击——的「开始」按钮置灰并标「买入冻结」；压力 20pp 与实际回撤 15/20% 仍只读。不拦其他标的、不自动卖、不写交易状态；判断复用 holdP2GateData()，未改 signalEvalAll 判定、阈值、三态或任何下单动作。 --><!-- fw2_v1144_p2_gate_readonly（2026-11-26 用户「按照你的建议继续」）：在我的持仓对账卡后新增 P2-9 组合风险闸门只读卡。①单只集中度＝最大非现金持仓 / 确认份额×净值（上限 20%）；②压力拖累＝最大单只按 P2-10 的 −44.6% 峰回撤情景（上限 20pp）；③实际回撤＝15% 冻结 / 20% 评估，但组合高水位未建立，显示「待建立」不伪造判定。只读，不拦买入、不自动卖、不写状态；阈值与动作待拍板后才接执行层。 --><!-- fw2_v1143_012920_share_fix（2026-11-26 P2-9 前置对账）：012920 份额由 3,423.61 修正为 1,802.04。依据：对账单 2026-10-29 持有 5,045.18 份；ttskill TRADE_QUERY 两笔卖出各 1,621.57 份（11-05 确认 5,120.84 元 / 净值 3.1699；11-25 确认 4,877.17 元 / 净值 3.0228），均 confirmStatus=confirmed；剩余 1,802.04 × 2.9747 = 5,360.53（11-25 净值），与账户市值一致。只改持仓镜像份额与成本等比结转，不改 total、不改其他持仓、不改信号判定、不下单。 --><!-- fw2_v1142_r2_manual（用户 2026-11-26「明确 RB/BW/L1/TREND 只是手动参考」→ 审计 P1 第 5 项拍板）：R2 定投保持「关」，实盘按一次性、不按月投；RB REGIME-BEAR 熊市环境降档 / BW BREADTH-W 广度恶化 / L1 回撤预警 / TREND-UP·DN 趋势叠加四条统一标为「手动参考」，页面逐行加徽标、趋势卡与投资总纲加口径条。只改展示与文案，不改 signalEvalAll 判定、阈值、三态、回测参数或任何交易。 --><!-- fw2_v1141_ev_tier（用户 2026-11-26「然后做接下来没完成的事情」→ 审计 P1）：①T15 跟踪指数 PE 分位缺数据不再静默消失，显式占位 watch（不适用/数据缺失），与 T3/T8 同口径，不出 act；②P4 覆盖率改为「数据闸门」行，只提示穿透结论不可全信，不产生买卖动作；③投资总纲新增证据列 A+/A−/A?/A·/C 与 59 条机制归并，A 不再单用表示「测过＝可信」，负边际 9 条明写只作实验/观察；不改 signalEvalAll 判定、阈值、三态与任何交易。 --><!-- fw2_v1140_erp_fix3（用户 2026-11-26「ERP 股债性价比（沪深300）10年国债利率按照3%固定」）：只对 ERP 卡与 M9 口径把 10Y 国债固定为 3.00%，用「E/P−3.00%」重算全历史 ERP 与 10 年分位；M16 格雷厄姆股债比、M11 中美利差、股息率比较仍保留真实 10Y。固定值不是当前市场利率，卡内显式标注，避免把 4.70% 误读成实时 ERP。 --><!-- fw2_v1139_today_top5（用户 2026-11-26「按照你建议继续」→ 阶段 2.4）：首屏今日待办 Top5。①三池（持仓/自选/筛选）act 行合并、按 code+sig 去重，排除已执行/已过期；②排序＝ACT_PRIO 优先级 → SLA 超时/到期 → 日龄 → 执行中优先；③卡片显示代码+中文信号名、池、待执行/执行中、SLA、同日冲突，点击切到交易信号对应 tab 并尽量高亮目标行；④市场月频、P1/P2 组合/穿透不进本卡；⑤只读渲染，不改 signalEvalAll 判定、阈值、状态或交易。 --><!-- fw2_v1138_act_sla（用户 2026-11-26「继续」→ 阶段 2.3）：按信号类型给 act 行设执行时限。风控/卖出（T4/R6/T2/R7/T1/T3/T16）T+1；拦截复核（TREND-DN/S-TREND）T+1；网格/补仓/加仓（T13/R3/T7/W2/S2/T8/V11）T+2；观察（S1/T15）T+5；季频 XOV/P2 不设；组合级 T10 不设。行内在执行列显示「SLA T+1 · 今日到期/超 N 日」，筛选条加 SLA 汇总，表下加超时清单（只影响提示，不改 signalEvalAll 判定、状态、阈值或交易）。 --><!-- fw2_v1137_act_priority（用户 2026-11-26「继续」→ 阶段 2.2）：同标的同日冲突优先级。①按同一标的分组给 act 行排序：T4/R6 硬止损（清仓）＞T2 峰值回撤止盈（减半）＞R7 再平衡（卖回目标）＞T1 阶梯止盈（减1/4）＞T3 估值止盈＞T16 卖出后破位减半＞TREND-DN/S-TREND/P2 拦截＞T7/W2/S2 回撤补仓＞T8 估值加仓＞T13/R3 网格买入＞V11 赔率狙击；T15/S1 观察项与「T3/T8」混合行不排序。②行内信号格加「同日 1/N」徽标；卖/拦截项未完成时，同标的买入行显示「先 T4 硬止损」并暂时不出现「开始」按钮，完成或撤销高优先项后自动恢复。③筛选条的执行状态改为可点按钮「同日冲突 N 组 · 查看顺序」，表格下方新增折叠清单，逐组列出顺序、同日多卖/多买提示。只改渲染层排序与按钮可见性，不改 signalEvalAll 判定、lvl、阈值、actState 状态写入或任何交易。 --><!-- fw2_v1136_act_state（用户 2026-11-26「按照顺序继续」→ 阶段 2.1）：act 信号执行四态落地——待执行 / 执行中 / 已执行 / 已过期。①交易信号表在「状态」后新增「执行」列，仅行动档给状态徽章与推进按钮（开始→完成→撤销），接近/观察显示「—」；②状态存 localStorage `fw2_act_state_v1`（键 pool:code:sig），同一信号条件不再触发时自动转「已过期」并保留 14 天，再次触发回到「待执行」；③表头筛选条加执行状态计数，表格下方给近 14 日已过期清单（默认折叠）；④首屏今日待办只把待执行/执行中的行动计入「行动信号」，已执行不再占待办。未改 signalEvalAll 判定、lvl、阈值、排序、三态逻辑与任何交易动作。⑤窄屏可用性：9 列 min-width 1180 时给 .dc-card/.dc-body/.sig-wt-area 补 min-width:0、.table-wrap max-width:100%，让表格在卡内横向滚动（修前卡宽被撑到 1212px、538 视口只能看到左侧 3 列，执行/行动/操作列不可达）。 --><!-- fw2_v1135_budget_migrate_once（用户 2026-11-26「表标题 62,000 改成 50000」收口）：v1134 只按值迁移，用户以后主动把预算设回 62000 会在下次刷新被再次改掉；v1135 加 `fw2_budget_migrated_50000_v1` 一次性守卫，标记存在即不再迁移。 --><!-- fw2_v1134_budget_50000（用户 2026-11-26「下方资产配置表标题当前是 ¥62,000 预算，改成50000」）：把历史预算 fw2_capital_budget_v1=62000 一次性迁移到 50000；只改恰好 62000 的旧值，不动其它自填金额，也不写死 5 万。 --><!-- fw2_v1133_caliber_split_note（用户 2026-11-26 阶段1收口）：四桶卡/新钱路线显式标注「5 万策略主基准」；v1134 用户拍板后，表标题预算已迁移到 50000，两卡与表标题同基准。若以后改表标题预算，则重新分口径、禁止对拍。 --><!-- fw2_v1132_new_money_route（用户 2026-11-26「按顺序开始执行」清单 1.4）：策略执行-资产配置新增「新钱分配路线」卡；按四桶缺口比例给不卖出补足路线，不执行交易。 --><!-- fw2_v1131_bucket_target_vs_actual（用户 2026-11-26「按顺序开始执行」清单 1.3）：策略执行-资产配置新增「四桶目标 vs 实际」卡；占比偏离与 5 万到位率分开呈现，不改计算与再平衡。 --><!-- fw2_v1130_capital_labels（用户 2026-11-26「按顺序开始执行」清单 1.2）：全站顶部常驻「资金口径」条，分账户/策略/实验/回测四套基数，只做标注，不改任何金额计算。 --><!-- fw2_v1129_hold_recon（用户 2026-11-26「按照你的建议列个执行清单 / 按顺序开始执行」）：我的持仓 KPI 下新增「账户口径对账」卡——同屏展示 账户总资产 20,565.55 / 确认份额×净值 18,067.10 / 在途买入 2,498.46 / 账户明细市值合计 15,688.38；明确 15,688.38 与总资产差 4,877.17 的主因是 012920 卖出后份额未重建（账户市值 5,412.79 vs 份额×净值 10,283.50，差 -4,870.71），其余 6.46 为逐只四舍五入；权重继续用「确认份额×净值」，账户总值用 holding_total，不自动改账户数据。 --><!-- fw2_v1128_hide_cash_sig（用户 2026-11-26「活期宝不显示在信号中」）：交易信号→持仓信号不再为现金/货币基金生成「暂无信号·持仓兜底」标卡与占位行；按 state.portfolio 的 assetType=cash 或名称含货币/活期宝/现金宝，以及 drawdown 行的 kind=money 识别；只改展示，不改信号判定、阈值、其它组与表内行序。 --><!-- fw2_v1127_hold_sig_mv_sort（用户 2026-11-26「交易信号-持仓信号里面的标的按照持仓金额大小排列」）：仅「持仓信号」组内标目按持仓市值（state.portfolio 的 mvCny，人民币口径）降序；T10 杠铃档位（四档）为组合汇总、保持置顶；同额回退原等级/信号数/指数族/代码排序。未改信号判定、同指数合并选择、表内行序与自选/筛选/市场组排序。 --><!-- fw2_v1126_macro_nky_refresh：2026-11-26 15:02 只刷宏观组（`refresh_all.py --only macro --no-publish`）后，`macro-data.json` 的 nky 实时价由盘中 57,812.38 更新为收盘 57,498.94，amt/amtD/fsi/sentiment/wave 同步刷新；`index.html` 内嵌 MACRO_SNAP 由数据链同步更新，未改任何计算/信号逻辑。nky 闸门已转 PASS（实时独立源本次不可达，按本地底线降级，详见 verify_nky 备注）；`gen_macro_extra.py` 因缺 akshare 仍失败，数据管理保留 3 项失败标记。 --><!-- fw2_v1125_sp_wait：配置回测开启 V11 赔率狙击时，若筛选池（SCREEN_POOL）未就绪，先加载 screen-pool.json 并自动续跑；加载失败则明确拦下，避免空池跑出 0 笔假结果。 --><!-- fw2_v1123_sm_insert_anchor（用户 2026-11-25 截图「点聪明的钱后模块组被压到后面」）：交易信号页把 #view-smartmoney 搬入 sigBody 时，原锚点 `body.querySelector('.dc-note')` 实际命中的是「V11 赔率狙击已移至…」提示（同样带 .dc-note），导致聪明的钱整节被插到阈值来源之后、标签组之前。改为末脚注 #sigFootNote 作锚点（兜底取最后一个 .dc-note），标签组/筛选条回到顶部，聪明的钱内容落在其余 pane 之后、脚注之前。 --><!-- fw2_v1122_v11_formula_unified（用户 2026-11-25「统一」）：V11 赔率公式从「p250 前高 / 3×ATR14」统一到「1260 日前高 / 1260 日窗口最低收盘」——配置回测 v11Gate 新增 p1260/lo1260 单调队列，与扫描 bt_signal.entry_signal、运行回测 v11Prep 同算式；旧 v11Den atr/leg20/leg60 三档退役；注册表/参数说明/逻辑清单同步改口径，旧口径收益数字标为历史、不冒充新结果。 --><!-- fw2_v1121_v11_run_kpi（用户 2026-11-25「V11狙击加入深跌买入一样的运行回测模块。这个面积太大了。改成 2.50还是2，根据你的建议改」）：①V11 赔率狙击策略页顶部 5 格 KPI 改用专用 .v11-kpi（5 列等宽、单元格 min-height:0），消除 .sh-grid flex:1 1 320px 造成的 320px 空白；②新增运行回测卡（范围/ETF/起止/本金/单注/仓位/门限/止损/吊灯），懒加载 data/v11-bt-data.json，出 KPI+SVG 净值/持仓曲线+分标的+逐笔；③赔率门限全链路统一 2.50；④v11FmtMoney 负数改 -¥；⑤曲线用原生 SVG，避免 canvas 在截图/部分环境不显示。 --><!-- fw2_v1120_v11_rows_removed：V11 赔率狙击逐只执行行从交易信号页删除，V11 只保留策略执行入口 --><!-- fw2_v1096_dd_search（用户「继续」）：①全指数监测卡加「搜索」（代码/名称，只过滤本表显示，分档 chips 计数与已选组合不受影响；输入时保存 ST.q 并重画、回填焦点与滚动位置）②组合池加「全选境内 59」「恢复默认（宽基）」（境外永远不进池）③脚注的境外名单由数据现算（原来写死 4 个名字，加池就会过期）④gen_index_dd 去掉冗余 count.night，gen_index_val 的蛋卷 asof 不再写死 2026 年 --><!-- fw2_v1097_dd_sort_valref（用户「继续」，承接 v1096 挂账）：①全指数监测卡加「排序」开关——回撤深→浅（默认）/ 名称 A→Z，只换本表顺序，分档计数与已选组合不变；②估值卡加「同类别对照」小表——全部 / 宽基 / 行业 / 主题 / 境外五行的 PE 分位中位、PB 分位中位、价格分位中位，并列出该类别里 PE 分位最低的一只；③两处都只用既有 index-dd / index-val 数据，不引入新源（v1096 已证伪的三条补源路仍挂账）。 --><!-- fw2_v1098_dd_n2_sort（用户「继续完成」，收口 v1097「下一步候选」三件）：①估值「同类别对照」由 6 列扩到 8 列——补「股息率中位」与「PB 分位最低的一只」（与 PE 最低同口径：只统计有该分位的只数，空组回 —）；②监测卡加「快捷」行——「距下档 ≤2pp」一键筛选（ST.n2 与类别 / 分档 / 搜索四者可叠加，chips 计数仍按类别全集，不受搜索与快捷键影响）；③方案卡「进入买入区」表跟随 ST.sort（默认回撤深→浅，切名称后同监测卡拼音序）；④仍不引入新源。 --><!-- fw2_v1099_dd_pickcat_relcat（用户「继续」，收口 v1098「下一步候选」三件）：①组合池加按类别批量勾选——宽基 / 行业 / 主题三个按钮各显示「已选/总数」，全选后再点即取消该类（不碰境外）；②估值主表加「相对同类」列——本只 PE 分位 − 同类别 PE 分位中位（pp，负＝比同类便宜），只在双方都有分位时显示；③跨档卡跟随监测卡类别筛选（ST.fcat），计数、「展开全部 N 只」与空态都按当前类别；④仍不引入新源。 --><!-- fw2_v1100_dd_bksum_cheap_vsort（用户「继续」，收口 v1099「下一步候选」三件）：①监测卡加「按回撤分档汇总」表——6 档的只数 / 平均回撤 / 该档最深一只 / 距下档 ≤2pp 只数 / 已进买入区只数，按当前类别统计、不受搜索与快捷影响；②组合池加「只选便宜一半」——按同类别 PE 分位中位分界，只选低于中位的（无分位不入选，口径写进按钮 title）；③估值主表「相对同类」表头可点击排序，三态循环：默认（回撤深→浅）→ 便宜在前 → 贵在前，无分位的行恒排最后；④ddTbl 扩一个可选 th 属性位（backward compatible），中位数抽成模块级 medOf 单一实现；⑤仍不引入新源。 --><!-- fw2_v1076_conflicts（用户 2026-11-23「按照你顺序修」——修掉体检出的 5 处纲领冲突）：
 ①R7 带宽：撤销 v1067 的 `o.band = o.slotBand` 强镜像；band 只喂 R7（单只超配 25% 减配，SIG_THR_DEF 5→25、与回测 cfg.band 同值），slotBand 只喂 T10 四档；sigThrApply 分别写 C.barbell.band / C.barbell.slotBand，T10 文案改读 slotBand，R7 行 threshold 由硬编码「band 25%」改为动态读纲领值。
 ②R2 假开关：`_planCfg()` 读 `window.logicStateEff('R2')`——生效按 investMode，观察/关一律 lump（月投 0）；建仓步文案在一次性时追加「R2 定投＝关/观察」。
@@ -2014,7 +2014,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
       
       <section class="view" id="view-tg"><!-- fw2_v1056_invest_master：投资总纲升为独立一级模块（原「策略执行 → 投资逻辑」）；渲染函数仍是 renderLogicView()，host 从 #stp-logic 改为 #tg-logic；⑧ 层的参数页已迁到「策略执行 → 回测参数（实验）」 --><div id="tg-logic"></div></section><!-- fw2_v1154_strategy_factory（用户 2026-11-27「按照你建议逐个做」第 2 项）：策略执行新增「策略工厂」子页签（data-st=sf / #stp-sf），v1 只落两套经典策略——波动率目标（按已实现波动率缩放仓位，目标波动/窗口可调）与趋势跟踪（双均线只做多，快慢线可调）。复用 data/v11-bt-data.json 的 15 只 ETF 前复权日线，信号只用截至前一交易日收盘、当日收盘调仓；单边费 0.05%、现金 2.25%、不加杠杆不做空；输出期末/累计/年化/最大回撤/Calmar/波动/平均仓位/调仓次数，并与同区间买入持有对比。只做历史研究，不生成买卖指令、不写 holdings-data / 交易台账 / 交易状态。 -->
-<section class="view" id="view-strategy"><!-- fw2_v120_strategy --><!-- fw2_v663_hero_retire：建仓 hero 整块退役（当前市值/完成度→资产配置表、定投月数/下次定投→定投执行 tab 同源重复；可投资金输入框经用户拍板一并删，rulesBudget 引擎按 localStorage fw2_capital_budget_v1 现值继续） --><!-- fw2_v944_budget_inline：可投资金输入框从 section 顶部并入资产配置表标题（用户 2026-11-16 「可以删除，因为资产配置标题有括号里写了」；同一数字原在顶部输入框/表标题/合计行三处重复，且它夹在指数行情条与 tab 按钮之间像页面筛选器） --><div class="strat-tabs v-tabs" id="stratTabs"><!-- fw2_v988f_logic_brain：新增「投资逻辑」一级子模块，并设为进入「策略执行」的默认页（用户 2026-11-18 拍板：tab 名「投资逻辑」／副标题「本工作台唯一的大脑 · 规则唯一写入口」；①–⑦ 59 条可执行规则 + ⑧ 6 条回测验证·逻辑准入；八层「点哪层看哪层」，不在一页平铺） --><button class="st-tab v-tab active" data-st="alloc">杠铃资产配置</button><!-- fw2_v1175_review_tab：策略复盘升回独立页签，紧跟杠铃资产配置（用户 2026-11-30「策略复盘作为单独一个子模块展示，放在杠铃资产配置后面」） --><button class="st-tab v-tab" data-st="review">策略复盘</button><!-- fw2_v945_bt_submodules：原「组合回测」一个 tab 拆成两个一级子模块（用户 2026-11-16「这两个子模块放到策略执行下面作为一级子模块展示。名字分别改成持仓回测，自选回测」）——data-st 同为 bt、靠 data-pool 区分，面板仍是同一个 stp-bt，pool 落在 fw2_bt_cfg_v1 里持久化 --><!-- fw2_v1013_strategy_pool：第一个 bt tab 由「持仓回测」改为「配置回测」，池改为 strategy＝内建目标配置 11 只（用户 2026-11-20「持仓回测改成配置回测，内容就是刚刚你按照回测的标的」） --><button class="st-tab v-tab" data-st="bt" data-pool="strategy">配置回测</button><button class="st-tab v-tab" data-st="bt" data-pool="custom">自选回测</button><!-- fw2_v895_plan_merge：定投执行 tab 退役；当月待办与静态参数并入资产配置 tab --><!-- fw2_v1172_strategy_tools：参数母版不再是页签，改为研究工具条入口 --><!--fw2_v1056_invest_master：回测参数（原 ⑧-A/B/C）从投资逻辑 ⑧ 层迁到这里，参数唯一写入口 --><!-- fw2_v1103_dd_rename（用户 2026-11-24 拍板「深跌买入」）：子页签由「回撤档位」（像参数面板）改为策略名「深跌买入」，纯展示文本，data-st="dd" / __DD_STATE 等内部标识不动 --><button class="st-tab v-tab" data-st="dd">深跌买入</button><!-- fw2_v1119_v11_strategy_tab（用户 2026-11-25「V11 赔率狙击不是单纯的信号，是单独的一种投资策略」）：V11 从「交易信号」的第七个内层 tab 迁到「策略执行」独立子模块，顺序放在深跌买入之后（同为策略本体，月度复盘仍收尾）；原信号页保留一个指路条（v1120 起连逐只执行行也删除），不再保留独立 tab。资金池 / 单注 / 止损 / 吊灯口径集中在本页策略卡，交易信号页只留指路。 --><button class="st-tab v-tab" data-st="v11">赔率狙击</button><!-- fw2_v1172_strategy_tools：策略执行只保留具体策略与策略回测。等权基准降为「等权基准（对照）」研究工具，参数母版/策略复盘也移出页签；经典策略保留三个可交易口径：波动率目标/趋势跟踪/动量轮动 --><button class="st-tab v-tab" data-st="sf" data-sf-mode="vol">波动率目标</button><button class="st-tab v-tab" data-st="sf" data-sf-mode="trend">趋势跟踪</button><button class="st-tab v-tab" data-st="sf" data-sf-mode="mom">动量轮动</button><!-- fw2_v1167_grid_tab_retire（用户 2026-11-28「没必要独立展示，只需要在持仓信号里提示」）：删除「网格计划」独立页签与 #stp-gd 面板；网格只作为杠铃策略的执行提示，继续由交易信号页「持仓信号」的 T13 网格跟踪（网格买入）逐只输出。逐只配置仍保留在本地存储并灌入 SIGNALS_CFG.grid.pf，供 T13 判定；不再提供独立配置页。 --></div><!-- fw2_v1175_review_tab：研究工具条退役——最后一个工具「策略复盘」已是页签，_参数母版_与_等权基准_仍在各自场景入口（v1174） --><div class="st-pane" id="stp-alloc"></div><div class="st-pane" id="stp-bt" style="display:none"></div><div class="st-pane" id="stp-param" style="display:none"></div><div class="st-pane" id="stp-dd" style="display:none"></div><div class="st-pane" id="stp-v11" style="display:none"></div><div class="st-pane" id="stp-sf" style="display:none"></div><div class="st-pane" id="stp-review" style="display:none"></div><!-- v167：场内外对照已下移至 #stp-cards 之后（原共享层位置摘除）--></section>
+<section class="view" id="view-strategy"><!-- fw2_v120_strategy --><!-- fw2_v663_hero_retire：建仓 hero 整块退役（当前市值/完成度→资产配置表、定投月数/下次定投→定投执行 tab 同源重复；可投资金输入框经用户拍板一并删，rulesBudget 引擎按 localStorage fw2_capital_budget_v1 现值继续） --><!-- fw2_v944_budget_inline：可投资金输入框从 section 顶部并入资产配置表标题（用户 2026-11-16 「可以删除，因为资产配置标题有括号里写了」；同一数字原在顶部输入框/表标题/合计行三处重复，且它夹在指数行情条与 tab 按钮之间像页面筛选器） --><div class="strat-tabs v-tabs" id="stratTabs"><!-- fw2_v988f_logic_brain：新增「投资逻辑」一级子模块，并设为进入「策略执行」的默认页（用户 2026-11-18 拍板：tab 名「投资逻辑」／副标题「本工作台唯一的大脑 · 规则唯一写入口」；①–⑦ 59 条可执行规则 + ⑧ 6 条回测验证·逻辑准入；八层「点哪层看哪层」，不在一页平铺） --><button class="st-tab v-tab active" data-st="alloc">杠铃资产配置</button><!-- fw2_v1175_review_tab：策略复盘升回独立页签，紧跟杠铃资产配置（用户 2026-11-30「策略复盘作为单独一个子模块展示，放在杠铃资产配置后面」） --><button class="st-tab v-tab" data-st="review">策略复盘</button><!-- fw2_v945_bt_submodules：原「组合回测」一个 tab 拆成两个一级子模块（用户 2026-11-16「这两个子模块放到策略执行下面作为一级子模块展示。名字分别改成持仓回测，自选回测」）——data-st 同为 bt、靠 data-pool 区分，面板仍是同一个 stp-bt，pool 落在 fw2_bt_cfg_v1 里持久化 --><!-- fw2_v1013_strategy_pool：第一个 bt tab 由「持仓回测」改为「配置回测」，池改为 strategy＝内建目标配置 11 只（用户 2026-11-20「持仓回测改成配置回测，内容就是刚刚你按照回测的标的」） --><button class="st-tab v-tab" data-st="bt" data-pool="strategy">配置回测</button><button class="st-tab v-tab" data-st="bt" data-pool="custom">自选回测</button><!-- fw2_v895_plan_merge：定投执行 tab 退役；当月待办与静态参数并入资产配置 tab --><!-- fw2_v1172_strategy_tools：参数母版不再是页签，改为研究工具条入口 --><!--fw2_v1056_invest_master：回测参数（原 ⑧-A/B/C）从投资逻辑 ⑧ 层迁到这里，参数唯一写入口 --><!-- fw2_v1103_dd_rename（用户 2026-11-24 拍板「深跌买入」）：子页签由「回撤档位」（像参数面板）改为策略名「深跌买入」，纯展示文本，data-st="dd" / __DD_STATE 等内部标识不动 --><button class="st-tab v-tab" data-st="dd">深跌买入</button><!-- fw2_v1119_v11_strategy_tab（用户 2026-11-25「V11 赔率狙击不是单纯的信号，是单独的一种投资策略」）：V11 从「交易信号」的第七个内层 tab 迁到「策略执行」独立子模块，顺序放在深跌买入之后（同为策略本体，月度复盘仍收尾）；原信号页保留一个指路条（v1120 起连逐只执行行也删除），不再保留独立 tab。资金池 / 单注 / 止损 / 吊灯口径集中在本页策略卡，交易信号页只留指路。 --><button class="st-tab v-tab" data-st="v11">赔率狙击</button><!-- fw2_v1172_strategy_tools：策略执行只保留具体策略与策略回测。等权基准降为「等权基准（对照）」研究工具，参数母版/策略复盘也移出页签；经典策略保留三个可交易口径：波动率目标/趋势跟踪/动量轮动 --><button class="st-tab v-tab" data-st="sf" data-sf-mode="vol">波动率目标</button><button class="st-tab v-tab" data-st="sf" data-sf-mode="trend">趋势跟踪</button><button class="st-tab v-tab" data-st="sf" data-sf-mode="mom">动量轮动</button><!-- fw2_v1167_grid_tab_retire（用户 2026-11-28「没必要独立展示，只需要在持仓信号里提示」）：删除「网格计划」独立页签与 #stp-gd 面板；网格只作为杠铃策略的执行提示，继续由交易信号页「持仓信号」的 T13 网格跟踪（网格买入）逐只输出。逐只配置仍保留在本地存储并灌入 SIGNALS_CFG.grid.pf，供 T13 判定；不再提供独立配置页。 --></div><div id="stratHead" class="strat-head" aria-live="polite"></div><!-- fw2_v1176_strategy_p0（2026-12-01 用户「按照建议做」）：①入口纠偏——9 个页签本身就是策略目录，不新增「策略目录」组件，也不把目录塞进配置回测；新增一条随 active tab 更新的 #stratHead 状态头，只显示当前策略/类别/区间/最近运行/参数/读数，不承担导航。②统一引擎入口 sfRunBacktest + contract 元数据（t−1 信号、t 收盘成交、单边 0.05%、现金 2.25%/年、统一基准），sfRun/sfSens/sfRender 全部走同一入口。③SF 结果加统一验证面板（末段 30% 留出、三段区间、与基准相关性、策略间相关性、相对基准边际、多重检验提示）。未新增页签、未改 9 页签顺序、未改回测数值内核。 --><!-- fw2_v1175_review_tab：研究工具条退役——最后一个工具「策略复盘」已是页签，_参数母版_与_等权基准_仍在各自场景入口（v1174） --><div class="st-pane" id="stp-alloc"></div><div class="st-pane" id="stp-bt" style="display:none"></div><div class="st-pane" id="stp-param" style="display:none"></div><div class="st-pane" id="stp-dd" style="display:none"></div><div class="st-pane" id="stp-v11" style="display:none"></div><div class="st-pane" id="stp-sf" style="display:none"></div><div class="st-pane" id="stp-review" style="display:none"></div><!-- v167：场内外对照已下移至 #stp-cards 之后（原共享层位置摘除）--></section>
       <!-- v91 fw2_v91_macro_merge：宏观·情绪 独立页曾并入 数据中心 → 宏观数据 分块（v135 已反向拆分，见下） -->
       <!-- fw2_v135_macro_view：宏观数据由「数据中心」分块迁出为独立模块（用户 2026-09-18「宏观数据单独作为一个模块放在数据中心上面」）；#view-data 改名「基金数据」并删除 dcBlocks 切换行（基金数据直接进入内容区，默认总览 Tab） -->
       <section class="view" id="view-macro">
@@ -25751,7 +25751,22 @@ function logicRowHtml(r, d) {
     mom: { name: '动量轮动', sub: '全池按动量排序，每月持有正动量前 N 名，趋势转弱即换出。' },
     port: { name: '等权基准', sub: '全池等权、每月再平衡；不择时的对照组，用来判断择时是否真的加分。' }
   };
-  var SF_FEE = 0.0005, SF_CASH = 0.0225;
+  var SF_FEE = 0.0005, SF_CASH = 0.0225, SF_VER = 'v1176';
+  var SF_CONTRACT = { signal: '前一交易日收盘信号', fill: '当日收盘成交', fee: '单边 0.05%', cash: '现金 2.25%/年', benchmark: '起点可用标的等权买入持有、不再平衡' };
+  function sfNow() {
+    var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+  /* fw2_v1176_strategy_p0：唯一回测分派入口。单标的与组合级仍复用原有两条数值内核，
+     但对外只走这里，并给每个成功结果补同一份 contract 元数据，避免“这页是 t-1、那页是信号日”各说各话。 */
+  function sfRunBacktest(D, cfg) {
+    var R = (cfg.strategy === 'mom' || cfg.strategy === 'port') ? sfPortBacktest(D, cfg) : sfBacktest(D, cfg);
+    if (R && !R.err) {
+      R.engine = 'sf-unified-v1';
+      R.contract = { signal: SF_CONTRACT.signal, fill: SF_CONTRACT.fill, fee: SF_CONTRACT.fee, cash: SF_CONTRACT.cash, benchmark: SF_CONTRACT.benchmark, asOf: (D && D.meta && D.meta.asOf) || '' };
+    }
+    return R;
+  }
   function sfPad(n) { return String(n).padStart(2, '0'); }
   function sfDayStr(day, base) {
     var t = Date.UTC(base[0], base[1] - 1, base[2]) + day * 86400000;
@@ -25853,6 +25868,89 @@ function logicRowHtml(r, d) {
     var vol = rets.length > 1 ? sfStdev(rets) * Math.sqrt(252) : null;
     var calmar = (cagr != null && mdd < 0) ? cagr / Math.abs(mdd) : null;
     return { total: total, cagr: cagr, vol: vol, mdd: mdd, calmar: calmar, yrs: yrs };
+  }
+  /* fw2_v1176_strategy_p0：统一验证面板只消费已有净值序列（eq/bench/tms），不重跑引擎，
+     所以「样本外/分段/相关性」与主结果永远同一份数，不会出现两套口径。 */
+  function sfDateOf(t) { try { return new Date(+t).toISOString().slice(0, 10); } catch (e) { return '—'; } }
+  function sfYmOf(t) { return sfDateOf(t).slice(0, 7); }
+  function sfRets(a) { var out = []; for (var i = 1; i < a.length; i++) out.push(a[i] / a[i - 1] - 1); return out; }
+  function sfCorr(a, b) {
+    var n = Math.min(a.length, b.length);
+    if (n < 20) return null;
+    a = a.slice(a.length - n); b = b.slice(b.length - n);
+    var ma = 0, mb = 0, i;
+    for (i = 0; i < n; i++) { ma += a[i]; mb += b[i]; }
+    ma /= n; mb /= n;
+    var va = 0, vb = 0, cov = 0;
+    for (i = 0; i < n; i++) { var x = a[i] - ma, y = b[i] - mb; va += x * x; vb += y * y; cov += x * y; }
+    if (va <= 0 || vb <= 0) return null;
+    return cov / Math.sqrt(va * vb);
+  }
+  function sfSegStat(eq, tms, s, e) {
+    var s0 = s > 0 ? s - 1 : s;
+    var eq2 = eq.slice(s0, e + 1), tms2 = tms.slice(s0, e + 1);
+    return sfStats(eq2, tms2, eq[s0]);
+  }
+  function sfRetMap(R) {
+    var m = {}, n = Math.min((R.eq || []).length, (R.tms || []).length);
+    for (var i = 1; i < n; i++) m[sfDateOf(R.tms[i])] = R.eq[i] / R.eq[i - 1] - 1;
+    return m;
+  }
+  function sfCrossCorrHtml() {
+    var defs = [['vol', '波动率目标'], ['trend', '趋势跟踪'], ['mom', '动量轮动'], ['port', '等权基准']];
+    var list = [];
+    defs.forEach(function (d) {
+      var s = sfSaved(d[0]);
+      if (s && s.R && s.R.eq && s.R.tms && s.R.eq.length > 30) list.push({ mode: d[0], name: d[1], map: sfRetMap(s.R) });
+    });
+    if (list.length < 2) return '<div class="sf-val-line"><b>策略间相关性</b> 本机已保存 ' + list.length + ' 个策略结果；运行并保存至少 2 个策略后显示两两日收益相关性。</div>';
+    var rows = [];
+    for (var i = 0; i < list.length; i++) {
+      for (var j = i + 1; j < list.length; j++) {
+        var a = list[i].map, b = list[j].map;
+        var keys = Object.keys(a).filter(function (k) { return b[k] != null; }).sort();
+        var corr = keys.length >= 20 ? sfCorr(keys.map(function (k) { return a[k]; }), keys.map(function (k) { return b[k]; })) : null;
+        rows.push('<tr><td>' + esc(list[i].name) + ' × ' + esc(list[j].name) + '</td><td class="num">' + (corr == null ? '—' : corr.toFixed(2)) + '</td><td class="num">' + keys.length + '</td></tr>');
+      }
+    }
+    return '<div class="sf-val-line" style="margin-top:8px"><b>策略间相关性</b> 本机已保存 ' + list.length + ' 个策略；按共同交易日日收益计算，样本 ≥20 日才显示。</div>'
+      + '<div class="sf-val-scroll"><table class="sf-val-tbl" style="min-width:330px"><thead><tr><th>策略对</th><th class="num">ρ</th><th class="num">共同日</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
+  }
+  function sfValidHtml(R, cfg) {
+    if (!R || R.err || !R.eq || !R.tms || !R.bench || R.eq.length < 80) {
+      return '<div class="sf-val"><div class="sf-val-h"><b>统一验证</b><span>样本不足 80 个交易日，暂不出样本外/分段结论</span></div></div>';
+    }
+    var n = R.eq.length, st = R.st, bm = R.bm;
+    var oosStart = Math.max(1, Math.floor(n * 0.7) - 1);
+    var oos = sfSegStat(R.eq, R.tms, oosStart, n - 1);
+    var cuts = [0, Math.floor(n / 3), Math.floor(2 * n / 3), n - 1];
+    var segs = [];
+    for (var k = 0; k < 3; k++) segs.push({ st: sfSegStat(R.eq, R.tms, cuts[k], cuts[k + 1]), s: cuts[k], e: cuts[k + 1] });
+    var corr = sfCorr(sfRets(R.eq), sfRets(R.bench));
+    var nCorr = Math.min(R.eq.length - 1, R.bench.length - 1);
+    var sensN = (SF_SENS && SF_SENS.length) ? SF_SENS.length : 0;
+    var pp = function (x) { return x == null || !isFinite(x) ? '—' : ((x >= 0 ? '+' : '') + (x * 100).toFixed(2) + 'pp'); };
+    var row = function (lab, x, cls) {
+      return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + lab + '</td><td class="num">' + (x.cagr == null ? '—' : sfPct(x.cagr)) + '</td><td class="num">' + sfPct(x.mdd) + '</td><td class="num">' + (x.calmar == null ? '—' : x.calmar.toFixed(2)) + '</td></tr>';
+    };
+    var segRows = segs.map(function (x, i) {
+      return row((i === 0 ? '早段 ' : i === 1 ? '中段 ' : '近段 ') + sfYmOf(R.tms[x.s]) + '→' + sfYmOf(R.tms[x.e]), x.st, '');
+    }).join('');
+    return '<div class="sf-val">'
+      + '<div class="sf-val-h"><b>统一验证</b><span>全样本 / 末段 30% 留出 / 三段区间，均为同一净值序列；不重跑引擎</span></div>'
+      + '<div class="sf-val-scroll"><table class="sf-val-tbl"><thead><tr><th>区间</th><th class="num">年化</th><th class="num">最大回撤</th><th class="num">Calmar</th></tr></thead><tbody>'
+      + row('全样本策略', st, '')
+      + row('全样本基准', bm, '')
+      + row('末段 30% 留出（非滚动重估）', oos, 'hi')
+      + segRows
+      + '</tbody></table></div>'
+      + '<div class="sf-val-line"><b>样本外口径</b> 末段 30% 只是把最后一段时间留出来看稳定性；参数仍由全样本选择，不是逐段重估的 walk-forward，不能当作「未来已验证」。</div>'
+      + '<div class="sf-val-line"><b>与基准相关性</b> ' + (corr == null ? '样本不足' : 'ρ=' + corr.toFixed(2) + '（日收益，n=' + nCorr + '）') + '；相关性高说明这套策略的涨跌结构仍贴着全池买入持有，超额更多来自仓位/换手而非独立收益源。</div>'
+      + '<div class="sf-val-line"><b>相对基准边际</b> 累计超额 ' + pp(st.total - bm.total) + ' · 年化超额 ' + pp((st.cagr == null || bm.cagr == null) ? null : (st.cagr - bm.cagr)) + ' · 回撤改善 ' + pp(st.mdd - bm.mdd) + '（正＝回撤更浅）</div>'
+      + '<div class="sf-val-line"><b>参数敏感性</b> ' + (sensN ? ('已跑 ' + sensN + ' 组，最佳 Calmar ' + (SF_SENS[0] && SF_SENS[0].R && SF_SENS[0].R.st && SF_SENS[0].R.st.calmar != null ? SF_SENS[0].R.st.calmar.toFixed(2) : '—') + '；★ 是本组最高，不代表样本外最优。') : '尚未扫描；点上方「参数敏感性」跑 3×3 参数网格后再看参数是不是孤点。') + '</div>'
+      + '<div class="sf-val-warn">多重检验提示：同一段历史扫多组参数后按 Calmar 选优，本身会放大「看起来很好」的概率；末段留出只做一次稳定性复核，仍需滚动重估或真正样本外数据才能升级为生效规则。</div>'
+      + sfCrossCorrHtml()
+      + '</div>';
   }
   function sfBacktest(D, cfg) {
     var base = (D.meta.base || '2015-01-01').split('-').map(Number);
@@ -26051,7 +26149,8 @@ function logicRowHtml(r, d) {
     }
     var saved = R.saved ? '<div style="margin:0 0 6px;font-size:10px;color:#B45309;background:#FDF6E7;border:1px solid #E9D7BE;border-radius:6px;padding:4px 8px">这是本机保存的上一次结果（' + esc(R.saved) + '），不是本次重跑；改参数后点「运行回测」覆盖。</div>' : '';
     var poolTxt = R.port ? (' · 池 ' + R.poolN + '只 · ' + (R.poolMode === 'fixed' ? '固定起点池' : '当时可用池')) : '';
-    return saved + '<div class="sf-reshead">' + (R.port ? '' : esc(label) + ' · ') + title + ' · ' + R.from + ' → ' + R.to + poolTxt + ' · 预热 ' + R.warm + ' 日</div>'
+    return saved + '<div class="sf-contract">统一口径：' + esc(SF_CONTRACT.signal) + ' · ' + esc(SF_CONTRACT.fill) + ' · ' + esc(SF_CONTRACT.fee) + ' · ' + esc(SF_CONTRACT.cash) + ' · 基准 ' + esc(SF_CONTRACT.benchmark) + ' · 引擎 统一回测引擎（' + esc(R.engine || 'sf-unified-v1') + '）</div>'
+      + '<div class="sf-reshead">' + (R.port ? '' : esc(label) + ' · ') + title + ' · ' + R.from + ' → ' + R.to + poolTxt + ' · 预热 ' + R.warm + ' 日</div>'
       + '<div class="sf-kpis">'
       + kpi('期末资产', sfMoney(R.eq[R.eq.length - 1]), '本金 ' + sfMoney(cfg.capital), '')
       + kpi('累计收益', sfPct(s.total), '基准 ' + sfPct(b.total), s.total >= b.total ? 'up' : 'down')
@@ -26069,6 +26168,7 @@ function logicRowHtml(r, d) {
       + '</tbody></table></div>'
       + hold
       + '<div class="sf-verdict">' + sfVerdict(s, b, cfg) + '</div>'
+      + sfValidHtml(R, cfg)
       + '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="sf-run sf-sens-btn" data-sf-export>导出本次结果 JSON</button><span style="font-size:10px;color:#A1A1AA;align-self:center">只导出回测统计与净值序列，不含账户、持仓或交易状态</span></div>';
   }
   function sfVerdict(s, b, cfg) {
@@ -26114,14 +26214,24 @@ function logicRowHtml(r, d) {
   function sfLsKey(mode) { return SF_LS + '_' + (mode || sfCurMode()); }
   function sfSave(R, cfg) {
     try {
-      localStorage.setItem(sfLsKey(cfg.strategy), JSON.stringify({ ver: 'v1175', savedAt: new Date().toISOString().slice(0, 19).replace('T', ' '), cfg: cfg, R: R }));
+      localStorage.setItem(sfLsKey(cfg.strategy), JSON.stringify({ ver: SF_VER, savedAt: sfNow(), cfg: cfg, R: R }));
       return true;
     } catch (e) { return false; }
   }
   function sfSaved(mode) {
     try {
       var d = JSON.parse(localStorage.getItem(sfLsKey(mode)) || 'null');
-      if (d && d.R && d.cfg && d.R.eq && d.R.eq.length) return d;
+      if (d && d.R && d.cfg && d.R.eq && d.R.eq.length) {
+        /* v1176 之前 sfNow 用 UTC 字符串；旧存档在新版里会比本机时间早 8 小时，展示前转成本地时间。 */
+        if (d.ver !== SF_VER && d.savedAt) {
+          var dt = new Date(String(d.savedAt).replace(' ', 'T') + 'Z');
+          if (!isNaN(dt.getTime())) {
+            var p = function (n) { return (n < 10 ? '0' : '') + n; };
+            d.savedAt = dt.getFullYear() + '-' + p(dt.getMonth() + 1) + '-' + p(dt.getDate()) + ' ' + p(dt.getHours()) + ':' + p(dt.getMinutes()) + ':' + p(dt.getSeconds());
+          }
+        }
+        return d;
+      }
     } catch (e) {}
     return null;
   }
@@ -26131,10 +26241,11 @@ function logicRowHtml(r, d) {
     var host = document.getElementById('sfResult'); if (host) host.innerHTML = '';
     var sens = document.getElementById('sfSens'); if (sens) sens.innerHTML = '';
     sfMsg('已清除本策略在本机保存的结果；其他策略的结果不受影响。');
+    renderStratHead();
   }
   function sfExport() {
     if (!SF_LAST || !SF_LAST.R || SF_LAST.R.err) { sfMsg('还没有可导出的结果，先运行一次回测', 1); return; }
-    var payload = { generator: 'fw2 strategy lab', exportedAt: new Date().toISOString(), cfg: SF_LAST.cfg, result: SF_LAST.R, stats: SF_LAST.R.st, benchmark: SF_LAST.R.bm };
+    var payload = { generator: 'fw2 strategy lab', exportedAt: sfNow(), cfg: SF_LAST.cfg, result: SF_LAST.R, stats: SF_LAST.R.st, benchmark: SF_LAST.R.bm };
     var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -26152,13 +26263,16 @@ function logicRowHtml(r, d) {
     if (!(cfg.capital > 0)) { sfMsg('本金必须大于 0', 1); return; }
     SF_RAN = true;
     sfMsg('计算中…');
+    SF_SENS = null;
     var sens = document.getElementById('sfSens'); if (sens) sens.innerHTML = '';
-    var R = (cfg.strategy === 'mom' || cfg.strategy === 'port') ? sfPortBacktest(SF_DATA, cfg) : sfBacktest(SF_DATA, cfg);
-    SF_LAST = { R: R, cfg: cfg };
+    var R = sfRunBacktest(SF_DATA, cfg);
+    SF_LAST = { R: R, cfg: cfg, at: sfNow() };
     var host = document.getElementById('sfResult');
+    var saved = false;
+    if (!R.err) saved = sfSave(R, cfg);
     if (host) host.innerHTML = sfResultHtml(R, cfg);
+    renderStratHead();
     if (R.err) { sfMsg('', true); return; }
-    var saved = sfSave(R, cfg);
     sfMsg('已按「前一交易日信号、当日收盘调仓」口径算完' + (saved ? '，并保存到本机' : '（本机保存失败）') + '；不写回任何台账。', !saved);
   }
   function sfSens() {
@@ -26180,11 +26294,14 @@ function logicRowHtml(r, d) {
     sfMsg('参数敏感性：跑 ' + combos.length + ' 组…');
     var rows = combos.map(function (x) {
       var c = JSON.parse(JSON.stringify(cfg)); Object.keys(x).forEach(function (k) { c[k] = x[k]; });
-      var R = (c.strategy === 'mom') ? sfPortBacktest(SF_DATA, c) : sfBacktest(SF_DATA, c);
+      var R = sfRunBacktest(SF_DATA, c);
       return { p: x, R: R };
     }).filter(function (x) { return x.R && !x.R.err; });
     rows.sort(function (a, b) { var ca = a.R.st.calmar == null ? -9 : a.R.st.calmar, cb = b.R.st.calmar == null ? -9 : b.R.st.calmar; return cb - ca; });
     SF_SENS = rows;
+    var rh = document.getElementById('sfResult');
+    if (rh && SF_LAST && SF_LAST.R && !SF_LAST.R.err) rh.innerHTML = sfResultHtml(SF_LAST.R, SF_LAST.cfg);
+    renderStratHead();
     var el = document.getElementById('sfSens');
     if (!el) return;
     if (!rows.length) { el.innerHTML = '<div class="sf-err">敏感性扫描全部失败：检查区间是否够长</div>'; return; }
@@ -26218,6 +26335,7 @@ function logicRowHtml(r, d) {
       sfToggleBoxes();
       SF_RAN = false; SF_LAST = null; SF_SENS = null;
     }
+    renderStratHead();
     var want = mode;
     sfFetch(function (D) {
       if (SF_CUR !== want) return;
@@ -26227,10 +26345,11 @@ function logicRowHtml(r, d) {
       if (saved && saved.cfg && saved.cfg.strategy === want) {
         sfApplyCfg(saved.cfg);
         saved.R.saved = saved.savedAt;
-        SF_LAST = { R: saved.R, cfg: saved.cfg };
+        SF_LAST = { R: saved.R, cfg: saved.cfg, at: saved.savedAt };
         SF_RAN = true;
         var r = document.getElementById('sfResult');
         if (r) r.innerHTML = sfResultHtml(saved.R, saved.cfg);
+        renderStratHead();
         sfMsg('已恢复本策略在本机保存的最近一次结果（' + saved.savedAt + '）；改参数后点「运行回测」覆盖。');
       } else {
         sfRun();
@@ -26628,6 +26747,7 @@ function logicRowHtml(r, d) {
        T13 网格跟踪（网格买入）才能继续按逐只 step/amt/cap/since 判定。 */
     try { gdHydrate(); } catch (eG) {}
     __stratPaneRender(__stratActiveTab());
+    renderStratHead();
   }
 
   /* ===== v342 fw2_v342_trade_ledger：交易台账（资金平衡·总览折叠块，fw2_v646_ledger_capbal 迁入）=====
@@ -34482,6 +34602,67 @@ function brakeCardHtml(opts) {
     return { key: 'man', text: '手动核对', cls: 'man' };
   }
 
+  /* ---- v1176 策略头：当前页的策略身份 + 口径摘要，不承担导航 ---- */
+  function stratHeadInfo() {
+    var tab = __stratActiveTab();
+    var o = { name: '杠铃资产配置', kind: '配置', range: '当前持仓 / 四桶', run: '随持仓数据', params: '四档 40/35/10/15', kpi: '见配置表' };
+    if (tab === 'sf') {
+      var mode = sfCurMode(), M = SF_MODES[mode] || SF_MODES.vol, R = SF_LAST && SF_LAST.R, c = SF_LAST && SF_LAST.cfg;
+      o.name = M.name; o.kind = (mode === 'port' ? '对照组' : '择时策略');
+      o.range = (R && R.from) ? (R.from + ' → ' + R.to) : '日线包待载入';
+      o.run = R ? ((R.saved ? '保存 ' : '本次 ') + String((SF_LAST && SF_LAST.at) || '').slice(0, 16)) : '未运行';
+      if (c) {
+        if (mode === 'vol') o.params = '目标波动 ' + c.tvol + '% · 窗口 ' + c.vwin + '日 · 本金 ' + sfMoney(c.capital);
+        else if (mode === 'trend') o.params = '快线 ' + c.fast + ' · 慢线 ' + c.slow + ' · 本金 ' + sfMoney(c.capital);
+        else if (mode === 'mom') o.params = 'Top' + c.topn + ' · 回看 ' + c.look + '日 · ' + (c.poolmode === 'pit' ? '当时可用池' : '固定起点池');
+        else o.params = '全池等权 · 月度再平衡 · ' + (c.poolmode === 'pit' ? '当时可用池' : '固定起点池');
+      }
+      o.kpi = (R && R.st && !R.err) ? ('年化 ' + sfPct(R.st.cagr) + ' · 最大回撤 ' + sfPct(R.st.mdd) + ' · Calmar ' + (R.st.calmar == null ? '—' : R.st.calmar.toFixed(2))) : '—';
+    } else if (tab === 'bt') {
+      var pool = 'strategy';
+      try { pool = window.__BT_POOL_MODE || (btCfg().pool || 'barbell'); } catch (eBt) {}
+      var bc = null; try { bc = btCfg(); } catch (eBc) {}
+      o.name = (pool === 'custom') ? '自选回测' : (pool === 'strategy' ? '配置回测' : '组合回测');
+      o.kind = '回测';
+      o.range = bc ? ((bc.start || '页内区间') + (bc.end ? (' → ' + bc.end) : ' → 数据末')) : '区间在页内';
+      o.run = window.__btLast ? '已有结果' : '未运行';
+      var budgetTxt = (bc && bc.budget > 0) ? sfMoney(bc.budget) : '未填';
+      var poolTxt = pool === 'custom' ? '自选池' : (pool === 'barbell' ? '杠铃 11 只' : '目标配置 11 只');
+      o.params = bc ? ('本金 ' + budgetTxt + ' · ' + poolTxt) : '页内参数';
+      o.kpi = '—';
+    } else if (tab === 'dd') {
+      var ds = window.__DD_STATE || {};
+      o.name = '深跌买入'; o.kind = '反转 / 分批';
+      o.range = (ds.from || '—') + ' → ' + (ds.to || '—');
+      o.run = '研究页 · 运行后看结果';
+      o.params = '起始 ' + (ds.startDD || 70) + '% · 间距 ' + (ds.gap || 5) + 'pp · 每档 ¥' + (ds.perBuy || 0);
+      o.kpi = '—';
+    } else if (tab === 'v11') {
+      var vc = window.__V11BT_CFG__ || {};
+      var vr = window.__V11BT_RES__;
+      o.name = 'V11 赔率狙击'; o.kind = '反转 / 赔率';
+      o.range = (vc.from || '页内区间') + (vc.to ? (' → ' + vc.to) : ' → 数据末');
+      o.run = vr ? '已有结果' : '未运行';
+      o.params = '本金 ' + sfMoney(vc.capital || 0) + ' · 门限 ' + (+(vc.odds || 2.5)).toFixed(2) + ' · 每注 ' + sfMoney(vc.perBet || 0);
+      o.kpi = (vr && !vr.err) ? ('账户年化 ' + (vr.cagr == null ? '—' : (vr.cagr >= 0 ? '+' : '') + vr.cagr.toFixed(2) + '%') + ' · 最大回撤 -' + (+vr.mdd || 0).toFixed(2) + '%') : '—';
+    } else if (tab === 'review') {
+      o.name = '策略复盘'; o.kind = '复盘工具'; o.range = '月报 / 信号历史'; o.run = '按所选月份'; o.params = '月份选择'; o.kpi = '—';
+    } else if (tab === 'param') {
+      o.name = '参数母版'; o.kind = '回测工具'; o.range = '参数层 · 三组模板'; o.run = '参数只读'; o.params = '全量 / 覆盖'; o.kpi = '—';
+    }
+    return o;
+  }
+  function renderStratHead() {
+    var el = document.getElementById('stratHead');
+    if (!el) return;
+    var o = stratHeadInfo();
+    el.innerHTML = '<span class="sh-name">' + esc(o.name) + '</span><span class="sh-tag">' + esc(o.kind) + '</span>'
+      + '<span class="sh-meta"><b>区间</b>' + esc(o.range) + '</span>'
+      + '<span class="sh-meta"><b>最近</b>' + esc(o.run) + '</span>'
+      + '<span class="sh-meta"><b>参数</b>' + esc(o.params) + '</span>'
+      + '<span class="sh-kpi">' + esc(o.kpi) + '</span>';
+  }
+
   /* ---- tab 切换 ---- */
   function switchStratTab(name, pool, mode, tool) {
     /* fw2_v945_bt_submodules：持仓回测 / 自选回测两个一级 tab 共用 stp-bt 面板，靠 pool 区分。
@@ -34546,6 +34727,7 @@ function brakeCardHtml(opts) {
         try { setTimeout(function () { window.__btChart.resize(); }, 700); } catch (e) {}
       }
     }
+    renderStratHead();
   }
   function bindStratTabs() {
     Array.prototype.forEach.call(document.querySelectorAll('#view-strategy .st-tab'), function (b) {
@@ -34565,6 +34747,7 @@ function brakeCardHtml(opts) {
         else if (t === 'port') switchStratTab('sf', null, 'port', 'port');
       });
     }
+    if (document.getElementById('stratHead')) renderStratHead();
   }
   window.renderStrategyView = renderStrategyView;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { bindStratTabs(); });
@@ -34743,6 +34926,9 @@ function brakeCardHtml(opts) {
 #stp-sf .sf-legend{display:flex;gap:14px;justify-content:flex-end;padding:2px 8px 6px;font-size:10.5px;color:#71717A}
 #stp-sf .sf-legend i{display:inline-block;width:12px;height:2px;vertical-align:2px;margin-right:4px}
 #stp-sf .sf-cmp{margin-top:8px;overflow:auto}
+#stp-sf .sf-cmp table{width:100%;table-layout:fixed}
+#stp-sf .sf-cmp th:first-child,#stp-sf .sf-cmp td:first-child{width:34%}
+#stp-sf .sf-cmp th:last-child,#stp-sf .sf-cmp td:last-child{padding-right:18px}
 #stp-sf .sf-cmp table{width:100%;border-collapse:collapse;font-size:11.5px;min-width:480px}
 #stp-sf .sf-cmp th,#stp-sf .sf-cmp td{padding:5px 7px;border-bottom:1px solid #F1EFE9;text-align:left;white-space:nowrap}
 #stp-sf .sf-cmp th{background:#F7F6F2;color:#52525B;font-weight:600}
@@ -34752,6 +34938,27 @@ function brakeCardHtml(opts) {
 #stp-sf .sf-note{font-size:10.5px;color:#71717A;line-height:1.7;margin-top:10px;border-top:1px dashed #E4E4E7;padding-top:8px}
 @media (max-width:600px){#stp-sf .sf-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}#stp-sf .sf-form{grid-template-columns:repeat(2,minmax(0,1fr))}#stp-sf .sf-form .sf-runbox{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center}}
 
+/* fw2_v1176_strategy_p0：策略页统一状态头（不是目录，不承担导航；只随 active tab 更新） */
+#view-strategy .strat-head{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;background:#fff;border:1px solid #E4E4E7;border-radius:8px;padding:6px 10px;margin:0 0 8px;font-size:11px;color:#52525B;line-height:1.5}
+#view-strategy .strat-head .sh-name{font-size:12.5px;font-weight:700;color:#18181B}
+#view-strategy .strat-head .sh-tag{display:inline-block;margin-left:6px;padding:1px 6px;border:1px solid #D9E2FB;background:#F3F7FF;color:#1f4fd8;border-radius:4px;font-size:10px;font-weight:500;vertical-align:1px}
+#view-strategy .strat-head .sh-meta b{font-weight:600;color:#71717A;margin-right:4px}
+#view-strategy .strat-head .sh-kpi{font-family:var(--mono);font-size:11px;color:#18181B}
+#stp-sf .sf-contract{font-size:10.5px;color:#71717A;background:#F4F4F2;border-radius:6px;padding:4px 8px;margin:0 0 8px;line-height:1.6}
+#stp-sf .sf-val{margin-top:10px;border:1px solid #E4E4E7;border-radius:9px;padding:9px 10px;background:#FCFCFB}
+#stp-sf .sf-val-h{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;margin-bottom:6px}
+#stp-sf .sf-val-h b{font-size:12px;color:#18181B}
+#stp-sf .sf-val-h span{font-size:10px;color:#A1A1AA}
+#stp-sf .sf-val-tbl{width:100%;border-collapse:collapse;font-size:11px;min-width:420px}
+#stp-sf .sf-val-tbl th,#stp-sf .sf-val-tbl td{padding:4px 6px;border-bottom:1px solid #F1EFE9;text-align:left;white-space:nowrap}
+#stp-sf .sf-val-tbl th{background:#F7F6F2;color:#52525B;font-weight:600}
+#stp-sf .sf-val-tbl .num{text-align:right;font-family:var(--mono)}
+#stp-sf .sf-val-tbl tr.hi td{background:#F0FAF8}
+#stp-sf .sf-val-scroll{overflow-x:auto}
+#stp-sf .sf-val-line{font-size:10.5px;color:#52525B;line-height:1.7;margin-top:6px}
+#stp-sf .sf-val-line b{color:#18181B;font-weight:600}
+#stp-sf .sf-val-warn{font-size:10px;color:#8A4A02;background:#FEF6E7;border:1px solid #E9D7BE;border-radius:6px;padding:4px 7px;line-height:1.6;margin-top:5px}
+@media (max-width:600px){#view-strategy .strat-head{gap:3px 8px;padding:5px 8px;font-size:10.5px}#view-strategy .strat-head .sh-name{font-size:11.5px}#stp-sf .sf-val-tbl{min-width:360px;font-size:10.5px}}
 /* fw2_v1156_grid_indep：网格计划（独立子模块）样式，.gd-* 命名空间 */
 #stp-gd .gd-card{background:#fff;border:1px solid #E4E4E7;border-radius:10px;padding:10px 12px}
 #stp-gd .gd-shell{background:transparent;border:0;padding:0}
