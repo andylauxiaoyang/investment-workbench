@@ -5,6 +5,8 @@
 - **未验证的假设**：无。**下一步 + 别碰**：下一步＝线上 `?t=v1190live1&final=1` 强刷「资产配置」验 `1,999 / 1,001 / 19,993 / +1,255` 与表尾「含底仓首笔」。别碰＝不要把底仓再次从累计应投拿掉；不要把 12 期改掉；不要动目标金额、实际市值、调仓金额、目标偏移、信号阈值、回测底仓 30%（`BT_DEFAULTS`）；不要只改逐行不改合计/表尾。
 
 
+## 2026-12-03 · v1188 资产配置「累计应投」去掉底仓首笔（已发布，历史；已被 v1190 覆盖）
+
 - **改了什么**：按用户截图红框「累计应投」与「不算底仓，就按照第一期起定投到最新月份的累计」，`edit_work/index.html` 徽标升 `v1188` + tag `fw2_v1188_alloc_prog_no_base`。`_dcaProg(code)` 改为 `_dcaMonthly(code) × _ME`；`_rowProgT(tgtS)` 改为 `_rowMonthlyT(tgtS) × _ME`，不再加 `目标 × 底仓比例`。逐只行、同指数家族行、`sumProg` / `_totProg` 合计同源；表头口径说明与表尾「建仓口径」同步改为「累计应投不含底仓首笔」，删除「首笔已计入」。底仓仍保留在建仓口径与首笔计划里，只不再并入本列。
 - **验证**：1440 真渲染展开 14 列，5,000 目标行 `累计应投 876`、2,500 目标行 `438`、合计 `8,760`（原 2,376 / 1,188 / 23,760）；表尾显示「累计应投 = 月投 × 已过 3 期，不含底仓首笔」；进度滞后随列值同步变大（合计约 +12,488），属口径修正后的预期结果；`errs=[]`，`check_js` 22 块 ALL OK、`check_html_comments` 406 处 0 隐患、`check_globals` PASS、`_audit_alloc_cols` 60/60 PASS；离线 `hold_consistency / manifest / logic_state / index_term` 四组 PASS。**已发布**：master `c6f595dea291`，线上 `5,815,834 B / SHA256 D0D241E799B918A810C7C1A07D4DBA42DFE56F2BB523711B0CA74670243C5074 / 纯 LF / 41,544 行`，`verify_sync --gh-only` PASS，线上字节一致。全量 `gate.py --check` 在 `fund_monthly` 的 `verify_dual_source` 报 `DUALSOURCE=FAIL`，属数据双源对比、与本轮前端改动无直接关系，发布用 `SKIP_GATE=1`，不宣称全量 gate 通过。截图 `D:\Temp\probeui_inyec9v0\v1188_alloc14.png` / `D:\Temp\probeui_5bgoe3uy\v1188_alloc_538.png`。
 - **未验证的假设**：「最新月份」按现有 `_ME` 口径取最新已完成月份（2026-09/10/11 三期），未把 2026-12 当前月计入；当月 20 日后 `_ME` 才会加一期。若你要求把 12 月立即算第 4 期，需另改期数口径，届时 5,000 行变 1,168、合计变 11,680。
