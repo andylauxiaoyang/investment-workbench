@@ -1169,7 +1169,7 @@
 
 **需求**：用户「按照底仓20%，定投12期建仓调整看看」。只改建仓底仓比例与由此重算的首笔/月投，不改 v1188 已定的「累计应投不含底仓」口径，也不改目标金额、实际市值、调仓金额、目标偏移、信号阈值、回测底仓 30%。
 
-**改法**：①`SIG_THR_DEF.baseRatio` 约 L4256 由 30 改 20，注释「v1189：建仓底仓由 30% 改 20%，定投仍 12 期」。②`_planCfg()` 兜底 `var d = { mode: 'drip', base: 20 };` 约 L24344，避免 `sigThr()` 失败时回落旧 30%。③新增 `sigThrMigrateBase20()` 约 L4341–4357，在 `sigThrApply()` 前执行一次：读 `SIG_THR_KEY='fw2_sig_thr'`；若 `baseRatio` 恰为 30 则改 20 并写标记 `fw2_v1189_base20_mig='1'`；标记存在则直接 return，用户之后自设 30% 不会被再次覆盖。④徽标 v1188→v1189，插 tag `fw2_v1189_alloc_base20`。⑤`_dcaFirst` 保留：base 模式=目标×底仓比例，用于建仓首笔；`_dcaProg` / `_rowProgT` 仍是 `月投 × _ME`，不因底仓变 20 而加回底仓。
+**改法**：①`SIG_THR_DEF.baseRatio` 约 L4256 由 30 改 20，注释「v1189：建仓底仓由 30% 改 20%，定投仍 12 期」。②`_planCfg()` 兜底 `var d = { mode: 'drip', base: 20 };` 约 L24344，避免 `sigThr()` 失败时回落旧 30%。③新增 `sigThrMigrateBase20()` 约 L4341–4357，在 `sigThrApply()` 前执行一次：读 `SIG_THR_KEY='fw2_sig_thr'`；若 `baseRatio` 恰为 30 则改 20 并写标记 `fw2_v1189_base20_mig='1'`；标记存在则直接 return，用户之后自设 30% 不会被再次覆盖。④徽标 v1188→v1189，插 tag `fw2_v1189_alloc_base20`。⑤`_dcaFirst` 保留：base 模式=目标×底仓比例，用于建仓首笔；`_dcaProg` / `_rowProgT` 仍是 `月投 × _ME`，不因底仓变 20 而加回底仓（v1190 已按用户要求恢复含底仓，见 §10.74）。
 
 **数值**：目标 50,000 / 11 只 / 12 期；首笔底仓合计 10,000；月投合计 3,331。逐只：5,000 行 333、2,500 行 167。已过 3 期（2026-09/10/11）累计应投 999 / 501，合计 9,993（不含底仓）。进度滞后 = 实际市值 21,248 − 9,993 = +11,255。
 
@@ -1178,4 +1178,18 @@
 **发布 / 边界**：GitHub master `a3b69d93ffbe`，线上 5,817,277 B / SHA256 `D3CCABBF18A6BC721ADB551353EC5E30A64C4BE248F4088B2A1BFBE1314F480B` / 纯 LF / 41,560 行；线上 `?t=v1189live1&final=1` 返回 200、徽标 v1189，`verify_sync --gh-only` 字节一致 PASS。一次性迁移只针对「恰好 30%」的旧存档；若用户旧存档是其它值则不迁移。
 
 **别碰**：不要把底仓加回 `_dcaProg` / `_rowProgT`；不要把 `_BP_TOTAL` 的 12 期改掉；不要改 `BT_DEFAULTS` 的回测底仓 30%；不要把 `_dcaFirst` 删掉（建仓首笔仍需要）；不要只改逐只不改合计 / 表尾。
+
+## 10.74 资产配置「累计应投」恢复含底仓首笔（2026-12-03，已发布）
+
+**需求**：用户看 v1189 截图红框「累计应投 9,993」问「累计应投不是19993吗？」，随后明确「改回含底仓并发布」。最新指令覆盖 v1188 的「不含底仓」旧口径。
+
+**口径**：`累计应投 = 首笔底仓（目标 × 底仓比例）＋ 月投 × 已过定投期数`。仅底仓+定投模式有首笔；每月定投模式无首笔；一次性模式为 0。首笔按**计划口径**算，不读当前持仓缺口，故 012920 等已超目标行仍显示计划应投，不被缺口压成 0。
+
+**改法**：①`_dcaProg` 恢复 `_dcaFirst(code) + _dcaMonthly(code) * _ME`；②新增 `_rowFirstT(tgtS)`：`c.plan === 'base'` 时返回 `Math.round(tgtS * (c.base || 0) / 100)`，其它模式 0；③`_rowProgT` 改为 `_rowFirstT(tgtS) + _rowMonthlyT(tgtS) * _ME`；④表头说明、`sumProg` / `_totProg` 注释、表尾 `alloc-plan-note` 改为「含底仓首笔」；⑤徽标 v1189→v1190，tag `fw2_v1190_alloc_prog_with_base`。`_audit_alloc_cols.py` D02/D15/E07 由 v1188 断言改为 v1190，D08 增加 `_rowFirstT` 唯一性。
+
+**数值**：目标 50,000 / 底仓 20% / 12 期 / 已过 3 期。首笔合计 10,000、月投合计 3,331；5,000 行 1,999（1,000＋999）、2,500 行 1,001（500＋501）、合计 19,993。实际市值 21,248，进度滞后 +1,255（v1189 为 +11,255）。
+
+**验收**：1440 展开 14 列 `ver=v1190`、`errs=[]`，合计行 50,000 / 3,331 / 19,993 / 21,248 / +1,255；表尾「累计应投 = 首笔底仓 + 月投 × 已过 3 期（含底仓首笔）」；538 `docW=529 / innerW=538` 无页面横溢；`check_js` 22 块 ALL OK、`check_html_comments` 408 处 0 隐患、`check_globals` PASS、`_audit_alloc_cols` 60/60 PASS。截图 `D:\Temp\probeui_q2xqafzp\v1190_prog_with_base_1440.png` / `D:\Temp\probeui_mp6bb5hx\v1190_prog_538.png`。
+
+**发布 / 边界**：GitHub master `02ecac551524`，线上 5,818,227 B / SHA256 `1A85CFDDFCB77D4F7DD12AC6A1943E5461738DFFAC65AA22C7C504D545240EEA` / 纯 LF / 41,568 行；线上 `?t=v1190live1&final=1` 返回 200、徽标 v1190，`verify_sync --gh-only` PASS。未动目标金额、实际市值、调仓金额、目标偏移、信号阈值与回测引擎；`BT_DEFAULTS` 回测底仓仍 30%。
 
