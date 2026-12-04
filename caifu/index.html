@@ -35376,7 +35376,8 @@ function brakeCardHtml(opts) {
       if (mdPG != null && Math.abs(mdPG) > 0.5) L.push(mdrow(['± 利润表口径差', (mdPG > 0 ? '+' : '') + '¥' + fmt(mdPG), '月报净利润 −（已实现＋分红−费用＋未实现＋期初调整）；非 0 说明利润表自身没闭合']));
       L.push(mdrow(['= 应有期末', '¥' + fmt((k.netBeg + k.finNet + k.profit)), '期初＋现金池净流入＋月报净利润（含期初调整）']));
       L.push(mdrow(['实际期末', '¥' + fmt(k.netEnd), '']));
-      L.push(mdrow(['对账差（实际−应有）', ((k.netEnd - (k.netBeg + k.finNet + k.profit)) > 0 ? '+' : '') + '¥' + fmt(k.netEnd - (k.netBeg + k.finNet + k.profit)), Math.abs(k.netEnd - (k.netBeg + k.finNet + k.profit)) > 0.5 ? '差额未闭合，先查流水/在途/成本' : '闭合']));
+      var mdGap = k.netEnd - (k.netBeg + k.finNet + k.profit); if (Math.abs(mdGap) <= 0.5) mdGap = 0;
+      L.push(mdrow(['对账差（实际−应有）', (mdGap > 0 ? '+' : '') + '¥' + fmt(mdGap), Math.abs(mdGap) > 0.5 ? '差额未闭合，先查流水/在途/成本' : '闭合']));
       L.push('- 内部交易净额：' + (k.investNet == null ? '—' : (k.investNet > 0 ? '+' : '') + '¥' + fmt(k.investNet)) + '（卖出+分红−买入−费用；与现金池净流入互为镜像）');
     }
     L.push('');
