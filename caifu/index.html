@@ -1788,7 +1788,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
       A「区间曾深」：监测卡头部加切换，按 [from,to] 逐日维护此前最高收盘（峰值可早于区间起点，与 ddArrOf 同口径）算区间最深；列出曾≥起始档位、但当前已修复而被焦点视图隐藏的指数（本次 63 只中 16 只曾≥70%，当前仅 4 只仍≥70%，5 只已修复到 <60%）。
       B「全池59（逐日机会）」：回测方式第三档；境内 59 只全部进入逐日机会集，不按今天回撤预选；每只只在自己回撤≥起始档位时买；同日先卖后买，再按当日回撤深→浅分配资金，现金不足跳过并计数；仍不含 4 只境外。默认仍为「当前最深 10」，且加 look-ahead 提示；换口径即清空旧结果，全池点行改为切单指数。 -->
 <!-- fw2_v1157_grid_disc_sf（2026-11-27 用户六条回复「按照你建议顺序继续做」）：①网格「已用金额」接 ttskill TRADE_QUERY 买入成交流水——新增 gen_grid_usage.py 写 holdings-data.json 顶层 gridUsage（2024-01-01 起、statu=2、23 只、169 笔），并挂进 refresh_all 串行链；前端 gdUsage 优先读内嵌 gridUsage，卡片显示已用/上限/剩余/笔数/最近买入日；②网格关闭后 T13 网格跟踪仍保留一行「已关闭 · 不生成网格买入」，不再整行消失；③确认「网格预算独立、网格买入份额市值仍计入所在桶」口径，不做份额级拆分；④发现层扩到六源——新增持仓 24 条与策略工厂候选 15 条，共 160 条/去重 137 只，gen_discovery 挂进 refresh_all；⑤策略工厂 v2 补四项：动量轮动（全池 Top N）、等权基准（全池月度再平衡）、3×3 参数敏感性、localStorage 落盘 + 导出 JSON；⑥T2b 定稿：分母统一单只决策权重、T17 先于 T2b、−15% 直接清剩余（不再留 1/4），SIGNAL_REGISTRY 同步。未动回测引擎逐位结果、信号阈值判定、P2-9/P2-11 买入冻结。 --><!-- fw2_v1158_grid_since_sf_lookahead（2026-11-27 用户「继续」）：①网格「已用」改为逐只起算日口径——`gen_grid_usage.py` 增逐笔 `buys` 日期/金额，`holdings-data.json.gridUsage.funds[code].buys` 落盘；前端 `GD_PLAN_START=2026-11-27`、`gdUsage(code,since)` 只统计起算日后的成功买入，历史买入仍作成本参考、不占网格预算；逐只卡脚注显示「自 YYYY-MM-DD」，新增「从今天重算」按钮（只改配置 since，不动持仓/流水），暂停再开不重置已有起算日；无逐笔日期的旧数据回退全窗并标「近似」。②策略工厂修同日收盘前视——动量打分改用 `ii-1` 前一交易日为 p1、`ii-1-look` 为 p0，当日收盘成交；月份键改 `year*12+month` 防跨年同月误判；新增「组合池」下拉 `pit 当时可用 / fixed 固定起点池`，结果头显示「池 N 只 · 口径」，敏感性继承该口径，页脚按所选池说明。③修 v1156 遗留：网格页签未加入 `switchStratTab` 的懒渲染名单，点「网格计划」只切显示不调 `gdRender` → 空白；已补 `name === 'gd'`。④修首屏竞态：`?view=strategy` 早于策略脚本执行时 `renderStrategyView` 未导出即被调用，现 guard + `load` 后补渲染，避免控制台 ReferenceError。未动：回测成交规则与统计口径、信号阈值、T13 判定、发现层。 --><!-- fw2_v1159_sf_default_fixed（2026-11-27 用户「②可以」）：策略工厂「组合池」默认改为 fixed 固定起点池（起点已有），pit 仍可手动切换；只改默认值与文案，不动 sfPortBacktest 的 t−1 信号/当日收盘成交、费率、现金、基准与敏感性继承。 --><!-- fw2_v1160_grid_budget_6000（2026-11-27 用户「按照你建议」＝A 保守）：网格计划默认只开 7 只并按持仓分档——012920 ¥1,500 / 001015 ¥1,000 / 160422 ¥1,000 / 000307 ¥1,000 / 022438 ¥500 / 012761 ¥500 / 023917 ¥500，合计上限 ¥6,000；其余持仓默认关闭，避免给 ¥37 碎片配 ¥10,000 上限。一次全触发 7×¥500＝¥3,500，现金约 ¥7,721。只改逐只默认配置与 T13 读取路径，不改全局 gridFund=10,000、回测引擎、持仓/交易流水。同时修网格卡过滤：旧 `/货币|活期宝|现金/` 把 023917 的「自由现金流」误判成现金，且 `status=off` 的 012761/023917 被整卡隐藏；现金改只认 assetType/cat（名称只认活期宝/货币基金/现金宝），台账 off 但账户仍有份额的照常显示，卡片 22→24、7 只默认全部可见。 --><!-- fw2_v1165_account_xirr（2026-11-28 用户「采用成本口径简单年化，不是资金加权 IRR，需要加权」）：把波动率卡首行「组合实际年化收益」由 v1164 的「持有收益/成本」简单年化 +7.34% 换成账户级资金加权年化（XIRR）——期初 2025-10-31 账户总资产 ¥75,267.90、期末 2026-11-25 ¥20,541.42，期间 22 笔银行充值/取现外部流水（累计充值 ¥101,960、累计取现 ¥156,888.85、净流出 ¥54,928.85），求得 XIRR +0.52%；账户内卖出回活期宝、活期宝转基金不计。新增 `edit_work/gen_account_xirr.py` 可复算并写 `data/account-xirr.json`，前端优先读内嵌 `window.ACCOUNT_XIRR`，无快照才回退成本口径并标注。 --><!-- fw2_v1166_grid_index_dedupe（2026-11-28 用户「策略执行-网格计划里面，同一个指数的基金只显示一个（金额最大的），其他的不显示」）：网格计划卡按跟踪指数去重——同一指数只显示当前持仓市值（holdRows 的 mv）最大的一只，其余同指数基金不再渲染；新增 gdIndexKey/gdDedupeRows，优先用 peBench 映射，其次按基金名识别纳指100/标普500/沪深300/创业板50/中证A500/上证红利/日经225/国证自由现金流/黄金，识别不了的同码单独成组。只影响显示，逐只配置与 T13 网格跟踪（网格买入）判定仍保留；不删配置、不合并预算、不改持仓/流水。 --><!-- fw2_v1167_grid_tab_retire（2026-11-28 用户拍板）：独立「网格计划」页签删除，网格降为持仓信号里的执行提示。 --><!-- fw2_v1168_t13_all_holdings（2026-11-28 用户「全部持仓都纳入 T13 提示；同一指数只显示金额最大的」） --><!-- fw2_v1173_barbell_label（2026-11-29 用户「这个名字应该是杠铃资产配置吧」）：策略执行首颗页签「四桶资产配置」→「杠铃资产配置」；四档 40/35/10/15 与 T10 杠铃再平衡口径不变，只改可见页签名。 --><!-- fw2_v1174_strategy_aux_placement（2026-11-30 用户「这俩个是不是不应该放在这里？」）：研究工具条只留「策略复盘」；「参数母版」收进回测面板顶部的「回测配套」行；「等权基准（对照）」收进每个择时策略页标题下方作为对照组入口；页签数量、回测引擎、阈值与结果全部不变。 --><!-- fw2_v1175_review_tab（2026-11-30 用户「策略复盘作为单独一个子模块展示，放在杠铃资产配置后面」）：策略复盘从研究工具条移为第 2 个一级页签；工具条退役；参数母版与等权基准保持 v1174 的各自场景入口；8→9 页签，538 窄屏 5+4。 --><!-- fw2_v1180_bt_scope_matrix（2026-12-02 用户发来 ⑧-C 截图「这三个参数用表格的形式展示，越详细越好」）：参数母版新增「三档参数对照」与可折叠「全部参数对照」两张只读表——⑧-A / ⑧-B / ⑧-C 的职责、标的池、继承、存储键、覆盖项、重置动作、结果影响等 15 个维度常显；全量参数按「参数 × A/B/C」逐行展示，⑧-B / ⑧-C 明确标「继承 ⑧-A」或「覆盖」。编辑仍走原页签与唯一写入口，不复制同 id 控件；参数引擎、默认值、回测结果零改动。 --><!-- fw2_v1184_bt_param_master_detail（2026-12-02 用户截图红框圈出「资金与建仓 / 市况联动 / 纪律开关」三行分组标题，要求「红框的内容挡在表格左边，右边展示它的明细；字段包含参数、当前取值、取值参照、可选值说明，另外你再建议增加一些字段」）：可编辑参数区改为「左侧分组导航 + 右侧当前组明细」主从布局。左侧 6 组（资金与建仓 / 市况联动 / 纪律开关 / 实验口径 / 成本 / 标的池与口径），右侧只显示当前组；新增「取值参照」（⑧-A 母版 / 继承 ⑧-A / 覆盖 ⑧-A / 固定口径）、「默认值（标准口径）」与「生效方式」（写母版 / 写本档 / 仅本次回测 / 固定只读）三列，连同原有参数 / 当前取值 / 可选值说明共 6 列。分组标题不再作为跨列表格行横在表头左侧；全部参数行仍保留在 DOM（仅 display:none），btCollectDom 仍收全 48 项，btSave / 三档 diff / 三个 localStorage 键零改动。 --><!-- fw2_v1187_hold_rebuild（2026-12-02 用户「持仓数据错了，全面排查」→「按照修复建议做」）：①数据层按账户 marketValue 扣真实在途（TRADE_QUERY statu=1，3 笔 30 元）除以 nav 重建 26 只份额/成本，黄金 000307 由 140.14 份/400.28 修正为 432.49 份/1,200.00；②前端 holdRows 仍以 shares×nav 为唯一真源，只新增 pendingBuy/份额基准日透传，持仓市值显式拆成「确认份额市值 + 在途 = 账户市值」；③日期拆成账户快照 / 份额基准 / 净值日，禁止再用 12/01 快照掩盖 10/29 旧份额。未改账户 marketValue/total、信号阈值与回测引擎。 --><!-- fw2_v1188_alloc_prog_no_base（2026-12-02 用户「累计应投的核算需要改。不算底仓，就按照第一期起定投到最新月份的累计」）：资产配置表「累计应投」由「底仓首笔 + 月投×已过期数」改为「只按月投×已过期数」，底仓不再并入累计应投；逐只/同指数家族/合计三处同源（_rowProgT / _dcaProg），列值、进度滞后、合计行与表下口径说明同步。月投、目标金额、实际市值、调仓金额、目标偏移、信号阈值与回测引擎零改动。 --><!-- fw2_v1189_alloc_base20（2026-12-03 用户「按照底仓20%，定投12期建仓调整看看」）：建仓底仓由 30% 调为 20%，定投仍 12 期；首笔底仓合计 50,000×20%=10,000，月投按目标×80%/12 重算（5,000 行 333、2,500 行 167，合计 3,331），累计应投仍只按月投×已过 3 期（合计 9,993），不含底仓首笔。出厂默认与 _planCfg 兜底同步 20，旧存档 30% 首次加载一次性迁移到 20（标记 fw2_v1189_base20_mig，之后用户自设 30 不再覆盖）。未动目标金额、实际市值、调仓金额、目标偏移、信号阈值与回测引擎。 --><!-- fw2_v1190_alloc_prog_with_base（2026-12-03 用户「改回含底仓并发布」）：资产配置「累计应投」恢复含底仓首笔——逐只/同指数家族/合计改为「首笔底仓（目标×底仓比例）+ 月投×已过期数」；20% 口径下 5,000 行 1,999、2,500 行 1,001，合计 19,993，进度滞后 +1,255；表头/表尾口径同步改为含底仓。未动目标金额、实际市值、调仓金额、目标偏移、信号阈值与回测引擎。 --><!-- fw2_v1191_multi_strategy_thesis（2026-12-03 用户「之前我是单杠铃策略，现在变成多策略了……投资总纲是核心总思想是纲要」）：把总纲一句话由「规则化杠铃仓位」改为「一个资本池 + 杠铃核心 + 多策略分层」；新增「策略体系」只读卡，分核心层（杠铃 40/35/10/15）、增强层（V11 赔率狙击独立池 5% / T13 网格）、研究层（深跌买入 / 波动率目标 / 趋势跟踪 / 动量轮动 / 等权基准）、统一层（P2-9 / P2-11 / T4 / T1 / T16 / T17 + 六条准入验证），并写三条铁律（资本不重叠 / 角色不混淆 / 合并看组合）与新增策略四问；② 层「资产结构」说明同步为「核心仓 + 各策略独立预算」。只改总纲文案与只读展示，不接实盘预算、不改回测引擎、信号阈值或交易闸门。 --><!-- fw2_v1192_multi_strategy_layers（2026-12-03 用户「三层策略应该是多层策略，未来可能会有更多策略，每增加一个策略需要联动投资总纲的调整」）：总纲「三层策略」统一改为「多层策略」，副标题加「层数不固定」；A 卡「核心仓 / 增强仓 / 研究仓」改为「核心层 / 增强层 / 研究层」；策略体系卡新增「策略登记与联动」——新增 / 下线策略必须先在总纲登记角色层与预算行，再改「策略执行」页签，同时更新相关性合并、统一闸门与准入证据；未在总纲登记的策略不得拿实盘钱。只改文案与只读展示，不动预算、回测与闸门。 --><!-- fw2_v1193_multi_asset_multi_strategy（2026-12-03 用户「投资总纲秉持多资产，多策略的理念」）：总纲从「多层策略」升级为「多资产 + 多策略」双原则——A 卡口号改为「一个资本池 + 多资产分散 + 多策略分层」，并明确股票（A股/海外）、债券、黄金、现金先按四档分开；新增一句「总纲秉持多资产、多策略：资产先分散，策略再分层，两者共用同一资本池、同一道风险闸门」；策略体系卡标题改为「多资产、多策略，一个资本池，一道闸门」，副标题加「资产先分散，策略再分层」；核心层行补「多资产四档」与四类资产覆盖。只改总纲文案与只读展示，不动四档数值、预算、回测与闸门。 --><!-- fw2_v1194_bt_param_independent（2026-12-04 用户截图「这个不是收起。是直接展示，跟回测内容独立子模块。」）：回测页参数表由「点开 / 收起」折叠面板改为独立常显子模块——删除 `btInlineBtn` 与 `btInlineToggle` 展开/收起逻辑，`btSumHtml` 只保留「运行回测」与空宿主 `#btInlineCfg`；`renderBacktest` 每次重绘后调用 `window.btCfgGo.inline(scope)`，直接把 ⑧-B 配置回测参数 / ⑧-C 自选回测参数整张 7 列表格常驻渲染。保存链不变：`btInl_*` 前缀、`btInlineCollect` / `btInlineSave` 显式 scope，⑧-B 写 `fw2_bt_hold`、⑧-C 写 `fw2_bt_custom`，不写母版 `fw2_bt_plan`；回测引擎、参数默认值、三档继承与覆盖判定零改动。 --><!-- fw2_v1195_bt_param_tab（2026-12-04 用户「『独立子模块』是指单独页签（tab）」）：回测页参数表从「运行条下常显块」改为「参数表 / 回测结果」两个独立子页签。默认停在「参数表」，参数表直接可改；点「运行回测」自动切到「回测结果」并开始跑；两页切换只改 display，不重跑、不重挂参数表。参数表仍由 btInlineMount 挂进 #btInlineCfg，保存链保持 btInl_* / 配置回测写 fw2_bt_hold / 自选回测写 fw2_bt_custom；回测引擎、默认值、三档继承与覆盖判定零改动。 --><!-- fw2_v1196_bt_inline_range（2026-12-04 用户「参数表怎么没显示回测区间？」）：给回测页内联参数表补「回测区间与资金」组——起始日 / 截止日 / 可投资金 / T13 网格跟踪（网格买入）总开关；全部 btInl_* 前缀，收参与保存仍走 btInlineCollect / btInlineSave，只写 ⑧-B / ⑧-C 本档；回测引擎、默认值、三档继承与覆盖判定零改动。 --><!-- fw2_v1198_master_single_source（2026-12-04 用户拍板「按第一种「⑧-A 唯一母版」开工」）：把「参数母版＝现在持仓的投资逻辑」落成唯一来源——①有回测引擎分支的 16 条规则（T1/T2/T7/T10/T13/R2/R3/R7/R8/R9/T16/S-TREND/W3/S4/V1/V11；R1 无独立开关不在此列，实际 14 个参数键）开关只读 ⑧-A `fw2_bt_plan`，不再读 `fw2_logic_v1` 三态；`logicStateEff` 新增 `logicMasterState` 前置分支，信号页任何 `logicSigMark` 提示、待办、定投节奏都按母版开关显隐。②投资总纲里有引擎键的行改为两段「开/关」，直接 `btSavePlan({key:value})` 写母版，观察态不适用；无引擎分支的 43 条仍走原三态与草稿采纳。③`logicCfgOverlay` 默认改为关闭（`fw2_logic_cfg_on` 只有显式 `'1'` 才开），并改为从 `logicStateEff` 取状态，避免旧三态把母版覆盖回旧值；保留「启用历史三态覆盖（兼容）」入口。④⑧-B/⑧-C 仍全盘继承 ⑧-A（含母版关项），本档可显式写 true/false 临时测试，继承与 diff 逻辑未动。⑤总纲页头新增「规则开关：⑧-A 母版唯一来源」徽标，行内标「⑧-A 母版」并提示本档测试去 ⑧-B/⑧-C 改。未动回测引擎逐位结果、43 条无引擎分支三态、阈值与交易闸门。 --><!-- fw2_v1199_bt_drawdown_preset（2026-12-04 用户回复「可以」＝同意把 T16 卖出后破位减半做成「回撤优先」可选预设，默认仍关）：参数页运行条新增「策略预设」下拉，只有两项——「标准（T16 关）」与「回撤优先（T16 卖出后破位减半 开）」；选择后只写 `postSellHalf` 一个键，其余参数一位不动。⑧-A 写母版 `fw2_bt_plan`，⑧-B / ⑧-C 仍走 `btSave` 的 diff（保留本档其他覆盖），不复制控件、不改默认值。回测引擎、阈值、17 项纪律开关、T16 的 10% / 90 日参数与 ⑧-B / ⑧-C 继承规则零改动。 --><!-- fw2_v1200_review_recon（2026-12-04 用户「策略复盘数据应该是错的。同事对策略复盘整个模块进行优化」）：①新增 revDataState 单一对账状态（数据不全 / 口径待重放 / 对账差 / 数据自洽），数据对账卡置顶，桥接「期初 + 现金池净流入 + 月报净利润 = 期末」，差 >0.5 直接亮差额；②表1 拆「净资产口径收益（期末−期初−finNet）」与「月报净利润」，现金池净流入（原「本月净投入」，含买卖自动配对）与内部交易净额并列，不再混成一条；③结论改为数据问题优先，badData 时评级降琥珀并标「月报净利润差 ¥… 待核对」；④执行率拆纪律线（T1/T2/T4/T5/T7/T8）与网格条件单（T13），T13 不计纪律线，行内状态与 KPI 同源；⑤执行窗改「首触早于月初→整月，否则首触后 7 日」，台账源优先 DB 内存台账再回退 localStorage；⑥表2 增未分配/口径差与月报净利润勾稽，表3 增 KPI 卡，MD 导出同步。未改回测引擎、信号阈值、交易闸门与预算。 --><!-- fw2_v1201_review_rebase（2026-12-04 用户「策略复盘数据应该是错的」+「上线」）：不再用当前估值/持仓重写历史月报；revKpis 取上期报表 totalPnlEnd 与本月期初隐含 totalPnl 之差作为「期初口径调整」，单列进对账桥接，使 2026-11 月报净利润 7,708.16 − 调整 593.18 = 净资产倒算 7,114.98；历史报表保持原始出具值。同时导出 Markdown 前等待 SIG_HIST 就绪，避免执行区写「加载中」。 -->
-<span id="verBadge" class="ver-badge">v1212</span><!-- fw2_v1212_hold_flat：用户 2026-12-11「持仓直接显示明细标的即可，不在按照指数类别显示」——
+<span id="verBadge" class="ver-badge">v1213</span><!-- fw2_v1213_capbal_audit：资金平衡稽核修复（2026-12-11）——①明细零份额僵尸行不再混进在盘（合计与 KPI 差 0.14 消除）；②净资产趋势末点改取 calcSecurities+calcCash−负债，与 KPI 净资产严格同源（旧末点用台账重放份额，差 151.70）；③图下口径提示披露末点同源与 2026-12-11 货基本金补记造成的单日跃升；④现金卡改「现金流水净额」并注明货基计入证券；⑤累计卡说明「与原两卡之和相差 2,483.75 不是舍入差」；⑥syncLedgerTx 对台账已覆盖但未建标的补建清盘标的，防已实现静默漂移 8.19。 --><!-- fw2_v1212_hold_flat：用户 2026-12-11「持仓直接显示明细标的即可，不在按照指数类别显示」——
      持仓表（#hdTable）删掉 v796 的「指数家族分组 + 组头小计 + 点击展开/收起」：
      ①分组构建（famRows/famOrder/mergeFam）整段下线；②组头行（.idx-group）与 idx-detail 隐藏逻辑删除，
      改为 sorted.forEach 逐只 detailRow(...,flat=true)；③#hdTable 上的 .idx-group 点击委托删除；
@@ -38939,8 +38939,17 @@ function netSeries() {
   dates.forEach(function (dt) {
     const list = byDate[dt];
     if (list) list.forEach(applyTx);
-    snap(dt, dt === d1); /* 末点＝今日，用标的当前净值，与 KPI 净资产同源 */
+    snap(dt, dt === d1); /* 末点＝今日，用标的当前净值；份额随后按 fw2_v1213_net_last_kpi 对齐 KPI */
   });
+  /* fw2_v1213_net_last_kpi：末点必须与 KPI 净资产严格相等。
+     旧口径末点＝台账重放份额 × 当前净值，KPI＝holdRows 账户镜像份额 × 当前净值；
+     016452（台账 265.68 / 账户 168.69）、096001（台账 21.46 / 账户 38.96）的份额不平
+     原样变成末点差 151.70（20,852.60 vs 20,700.90），用户会读成「曲线和卡不一致」。
+     现末点直接取 calcSecurities()+calcCash()−负债，与 KPI 走同一条函数链。 */
+  if (pts.length) {
+    const _lastNet = Math.round((calcSecurities() + calcCash() - (Number(DB.liability) || 0)) * 100) / 100;
+    pts[pts.length - 1] = { date: pts[pts.length - 1].date, net: _lastNet };
+  }
   return pts;
 }
 /* v650：已归档（status≠on）但账面仍有份额的标的——按 calcSecurities 口径不计入曲线，
@@ -38997,6 +39006,8 @@ function renderOverview() {
      现改：累计卡优先走账户 ΣholdProfit（含已实现，与天天基金 App 同一口径）；
      无账户数据（holdRows 无 hp）时回退旧估算，不让该卡恒 0。 */
   const acctHpN = calcAcctHoldCount();
+  /* fw2_v1213_cash_semantics：货基（nav≡1）在 holdRows 里计入证券，现金卡恒 0 容易被读成「账户没钱」 */
+  const _cashEq = holdRows().reduce(function (a, r) { return a + ((r.status !== "off" && Number(r.nav) === 1) ? (Number(r.mv) || 0) : 0); }, 0);
   const pnlSelf = realizedNet + unreal;
   const pnlSum = acctHpN > 0 ? acctHp : pnlSelf;
   const pnlSumAcct = acctHpN > 0;
@@ -39004,16 +39015,16 @@ function renderOverview() {
   kpis.innerHTML =
     kpiCard("净资产 NET ASSETS", fmt(net), "证券 " + fmt(sec) + " + 现金 " + fmt(cash), "") +
     kpiCard("在盘成本 INVESTED COST", fmt(inv), "Σ在盘成本 + 现金", "") +
-    kpiCard("已实现盈亏", (realizedNet >= 0 ? "+" : "") + fmt(realizedNet), "卖出 + 分红 − 费用", pnlCls(realizedNet)) +
+    kpiCard("已实现盈亏", (realizedNet >= 0 ? "+" : "") + fmt(realizedNet), "卖出 + 分红 − 费用<br>（含已清仓）", pnlCls(realizedNet)) +
     kpiCard("未实现盈亏", (unreal >= 0 ? "+" : "") + fmt(unreal), "市值 − 成本 · 不含已实现", pnlCls(unreal)) +
     kpiCard("累计总盈亏 P&L SUM", (pnlSum >= 0 ? "+" : "") + fmt(pnlSum),
       pnlSumAcct ? "账户累计收益 · 含已实现" : "已实现 + 未实现 · 估算", pnlCls(pnlSum)) +
-    kpiCard("现金余额 CASH", fmt(cash), "可用现金池", cash < 0 ? "down" : "");
+    kpiCard("现金净流水 CASH FLOW", fmt(cash), "转入/转出逐笔配平（非余额）<br>货基 " + fmt(_cashEq) + " 计入证券", cash < 0 ? "down" : "");
   /* v869：asof 口径说明移到 grid 外的独立行，避免占轨道把 7 卡压窄（见 CSS 同版注释） */
   const asofEl = document.getElementById("cbKpiAsof");
   if (asofEl) asofEl.innerHTML = '行情快照 <b>' + ((state.snapshot && state.snapshot.at) ? fmtClock(state.snapshot.at) : '未更新') + '</b> · 净值与持仓口径见下方「标的明细」'
     + '<br>本页＝当前账户快照（holdRows 镜像）；「在盘成本」＝Σ在盘持仓成本＋现金，非台账净投入本金。'
-    + '「未实现盈亏」＝Σ在盘(市值−成本)，不含已实现；「累计总盈亏」＝账户累计收益 Σ' + fmt(acctHp) + '（含已实现，与「我的持仓」的「累计收益」列同源，可直接对上天天基金 App）' + (pnlSumAcct ? '；它比「已实现＋未实现」两卡之和 ' + fmt(pnlSelf) + ' 多 ' + fmt(acctHp - pnlSelf) + '（成本口径与已实现口径的舍入差，v950 已逐只核对到 ±0.x 级）' : '') + '；'
+    + '「未实现盈亏」＝Σ在盘(市值−成本)，不含已实现；「累计总盈亏」＝账户累计收益 Σ' + fmt(acctHp) + '（含已实现，与「我的持仓」的「累计收益」列同源，可直接对上天天基金 App）' + (pnlSumAcct ? '；它与「已实现＋未实现」两卡之和 ' + fmt(pnlSelf) + ' 相差 ' + fmt(Math.abs(acctHp - pnlSelf)) + '，这不是舍入差：主要是已清仓标的的历史已实现未计入账户累计（如 000746 台账已实现 +2,491.36，账户该只只剩 −3.82 的持有浮亏；清仓重开后账户累计会重置），两卡因此不可相加，「已实现」卡才是历史卖出的完整口径（v1213）' : '') + '；'
     + '下方资产负债表为月末快照（DB.tx 逐笔重放），与本页不同源不同时点，禁止直接对拍，差异见「口径勾稽」。';
 
   /* 资产分布：类别 ≤6 用饼图，否则横向条形 */
@@ -39059,7 +39070,7 @@ function renderOverview() {
       const p = ps[0];
       return p.axisValue + "\n净资产 " + fmt(p.value);
     } },
-    grid: { left: 8, right: 16, top: 14, bottom: 8, containLabel: true },
+    grid: { left: 8, right: 34, top: 14, bottom: 8, containLabel: true }, /* fw2_v1213_net_pad：末点贴右边界会被裁，留 34px 给 12-11 标签与端点 */
     xAxis: { type: "category", data: dates, axisLabel: { fontSize: 10, color: "#8b95a1", rotate: 24, formatter: function (v) { return v.length > 7 ? v.slice(5) : v; } } },
     yAxis: { type: "value", axisLabel: { fontSize: 10, color: "#8b95a1", formatter: function (v) { return (v / 10000).toFixed(1) + "万"; } } },
     series: [{
@@ -39070,12 +39081,20 @@ function renderOverview() {
         data: [{ type: "max", name: "峰值" }] }
     }]
   });
-  /* v650：归档标的口径披露 */
+  /* v650 / fw2_v1213_net_note：口径披露（末点同源 + 单日跃升归因 + 归档标的） */
   const _nn = document.getElementById("cbNetNote");
   if (_nn) {
+    const _nArr = [];
+    _nArr.push("末点＝今日账户镜像（holdRows）净资产 " + fmt(pts.length ? pts[pts.length - 1].net : 0) + "，与上方「净资产」卡同源；中间点为台账逐笔重放");
+    const _jmp = pts.length > 1 ? pts[pts.length - 1].net - pts[pts.length - 2].net : 0;
+    if (Math.abs(_jmp) > 800) {
+      _nArr.push(pts[pts.length - 1].date.slice(5) + " 单日 " + (_jmp > 0 ? "+" : "") + fmt(_jmp) +
+        " 为货币基金本金补记（000912 / 020097 缺历史买入流水，只有 2026-12-11「账户权威」校正行），不是市场波动");
+    }
     const offL = cbNetOffList();
-    _nn.style.display = offL.length ? "" : "none";
-    _nn.innerHTML = offL.length ? ("口径提示：" + offL.length + " 只已归档标的（" + offL.join("、") + "）账面仍有份额，其历史市值未计入本曲线（末点与 KPI 同源 · 仅计在盘）") : "";
+    if (offL.length) _nArr.push(offL.length + " 只已归档标的（" + offL.join("、") + "）账面仍有份额，其历史市值未计入本曲线（仅计在盘）");
+    _nn.style.display = "";
+    _nn.innerHTML = "口径提示：" + _nArr.join("；") + "。";
   }
 
   /* 资金流水（fw2_v648_capbal_slim）：买卖成交已由下方「交易台账」承载，这里只列本模块独有的
@@ -39143,6 +39162,7 @@ function renderTxTable(containerId, rows, short) {
 let holdingsFilter = "all";
 let holdingsCatFilter = ""; /* fw2_v649_merge_holdings：类别筛选（由资产分布图/类别徽章点击设置，空=不过滤） */
 function renderHoldings() {
+  const _hm696 = pfMirMap(); /* fw2_v1213_hold_zombie：口径快照提前，供零份额行过滤与逐行取数共用 */
   const list = DB.targets.slice().filter(function (t) {
     if (holdingsFilter === "on") return t.status === "on";
     if (holdingsFilter === "off") return t.status === "off";
@@ -39150,6 +39170,14 @@ function renderHoldings() {
   }).filter(function (t) {
     /* fw2_v649_merge_holdings：类别过滤（与资产分布图联动） */
     return !holdingsCatFilter || String(t.cat || "") === holdingsCatFilter;
+  }).filter(function (t) {
+    /* fw2_v1213_hold_zombie：零份额僵尸行不再混进「在盘」。
+       实证：007866（0.14 份 / 市值 0 / 净值 0.000 / −100%）、019441（0 份 / ⚠无份额）均标「在盘」，
+       把明细合计顶成 成本 20,367.61 / 盈亏 +333.29，与 KPI 的 20,367.47 / +333.43 差 0.14。
+       规则：清盘行只在「清盘」筛选里看；在盘行要求份额或市值至少一项 >0.01。 */
+    if (t.status === "off") return holdingsFilter === "off";
+    const _rz = holdRowOf(t, _hm696[normCode(t.code)] || null);
+    return (_rz.shares >= 1) || (_rz.mv >= 1);
   });
   const el = document.getElementById("cbHoldingsTable");
   renderCatChip();
@@ -39170,7 +39198,6 @@ function renderHoldings() {
   /* fw2_v635_zero_note：零份额行显式标注原因（账户份额待入账），避免用户看到 0 以为"数据错" */
   const _pfMir2 = {};
   try { (typeof state !== "undefined" && state && Array.isArray(state.portfolio) ? state.portfolio : []).forEach(function (h) { if (h && h.code) _pfMir2[normCode(h.code)] = h; }); } catch (e) {}
-  const _hm696 = pfMirMap();
   let totalCost = 0, totalMv = 0, totalPnl = 0;
   const body = list.map(function (t) {
     /* v696 fw2_v696_hold_core：份额/净值/成本/市值全部取 holdRowOf 唯一真源，
@@ -40264,8 +40291,17 @@ function syncLedgerTx() {
     if (!o || !o.code || !o.d) return;
     const sh = Math.round((Number(o.qty) || 0) * 100) / 100;
     if (!(sh > 0)) return;   /* 分红/收益等零份额笔不入账 */
-    const t = tmap[normCode(o.code)];
-    if (!t) return;   /* 标的未入账（syncFromWorkbench 下轮补建后导入） */
+    let t = tmap[normCode(o.code)];
+    if (!t) {
+      /* fw2_v1213_ledger_orphan：台账已覆盖、DB 没建标（镜像已清仓 / 首屏同步早于标的建账）时，
+         旧逻辑直接 return ⇒ 该标的历史已实现被静默丢掉（实证：007866 +1.21、019441 −9.40；
+         同一份数据两次加载，已实现 3,996.55 vs 4,004.74）。改为补建一条清盘标的，只承载已实现。 */
+      t = { id: 'tgt-led-' + normCode(o.code), code: normCode(o.code), name: o.name || normCode(o.code),
+            cat: '未分类', market: '场外', status: 'off', nav: 0, offDate: String(o.d),
+            note: '台账覆盖·自动补建（v1213）' };
+      DB.targets.push(t);
+      tmap[normCode(o.code)] = t;
+    }
     const sell = String(o.side) === 'sell';
     const amt = Math.round((Number(o.amt) || 0) * 100) / 100;
     DB.tx.push({ id: 'led-' + i, tid: t.id, date: String(o.d), type: sell ? 'sell' : 'buy', amt: amt, shares: sh, note: '台账自动入账' });
@@ -40676,7 +40712,7 @@ return {
   syncFromWorkbench: syncFromWorkbench,
   maybeAutoSync: maybeAutoSync,
   /* fw2_v633_diag：对账诊断出口——逐标的 账面份额/净值/成本 + 归档笔数，供 AI/自测核对账面 vs 账户 */
-  dumpDiag: function () { return { targets: DB.targets.map(function (t) { var st = calcTargetStats(t.id); return { code: t.code, name: t.name, status: t.status, nav: t.nav, navSrc: t.navSrc || "", navDate: t.navDate || "", shares: Math.round(st.shares * 100) / 100, cost: Math.round(st.costBasis * 100) / 100, mv: Math.round(st.shares * (Number(t.nav) || 0) * 100) / 100 }; }), archived: (DB.archived || []).length, txN: DB.tx.length }; },
+  dumpDiag: function () { /* v1213：补 realized（逐只已实现），供口径稽核直接复算，不再靠外部重放猜算法 */ return { targets: DB.targets.map(function (t) { var st = calcTargetStats(t.id); return { code: t.code, name: t.name, status: t.status, nav: t.nav, navSrc: t.navSrc || "", navDate: t.navDate || "", shares: Math.round(st.shares * 100) / 100, cost: Math.round(st.costBasis * 100) / 100, mv: Math.round(st.shares * (Number(t.nav) || 0) * 100) / 100, realized: Math.round(st.realized * 100) / 100 }; }), archived: (DB.archived || []).length, txN: DB.tx.length }; },
   /* v1200 fw2_v1200_review_txsrc：把资金平衡内存台账（DB.targets + DB.tx）只读暴露给复盘执行对照。
      复盘渲染在 block7，DB 在 block10 IIFE 内不可直接引用；旧版只能读 localStorage，
      与月报生成用的内存台账不同源时会把「本月有买卖」算成 0 执行。只读副本，不写回。 */
