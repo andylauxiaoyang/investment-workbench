@@ -6232,6 +6232,17 @@ function applySeed(j, tag) {
       /* v626 fw2_v626_ucknown：标记单位成本是否为账户真实值（非 cost/shares 反推）。
          成本未知（020712 挂账待对账单核销）时，峰值涨幅/峰值止盈(T2)不可信，禁止据此激活。 */
       _ucKnown: (x.unitCost != null),
+      /* fw2_v1214_pending_sell：在途赎回随种子透传（与 pendingBuy 对称）。
+         缺这段映射时 holdRowOf 永远读到 undefined → 页面看不到「赎回在途」，
+         即使 holdings-data.json / 内嵌 HOLDINGS_SEED 里字段已经存在（v1214 实测踩到）。 */
+      pendingSellShares: (x.pendingSellShares != null && isFinite(Number(x.pendingSellShares))) ? Number(x.pendingSellShares) : 0,
+      pendingSellAmt: (x.pendingSellAmt != null && isFinite(Number(x.pendingSellAmt))) ? Number(x.pendingSellAmt) : 0,
+      pendingSellDate: x.pendingSellDate || '',
+      pendingSellText: x.pendingSellText || '',
+      pendingSellSrc: x.pendingSellSrc || '',
+      onWay: (x.onWay === true || x.onWay === 'true') ? true : false,
+      onWayApplyDate: x.onWayApplyDate || '',
+      onWayNote: x.onWayNote || '',
     };
   /* fw2_v867_sp500_visible：原过滤器 `h.qty > 0` 把「有市值但无份额」的持仓整只丢弃——ttskill holding_list 只返市值不返份额，
      标普500（017641/096001）等份额缺失的持仓因此被隐藏。修正为「有 code 且（份额>0 或 正市值）」即保留，
@@ -38695,6 +38706,11 @@ function holdRowOf(t, h) {
     shares: sh.shares, sharesSrc: sh.src, nav: nv.nav, navDate: nv.date, navSrc: nv.src,
     mv: mv, cost: cs.cost, costSrc: cs.src,
     hp: (h && h.holdProfit != null && isFinite(Number(h.holdProfit))) ? Number(h.holdProfit) : null,
+    /* fw2_v1214_pending_sell：在途赎回（已受理、份额未确认）。不进 mv / cost / hp，只解释账户份额与台账差额 */
+    pendingSellShares: (h && h.pendingSellShares != null && isFinite(Number(h.pendingSellShares))) ? Number(h.pendingSellShares) : 0,
+    pendingSellAmt: (h && h.pendingSellAmt != null && isFinite(Number(h.pendingSellAmt))) ? Number(h.pendingSellAmt) : 0,
+    pendingSellDate: (h && h.pendingSellDate) || "",
+    onWayNote: (h && h.onWayNote) || "",
     realized: st ? st.realized : 0, ledgerShares: st ? st.shares : 0, _t: t, _h: h || null
   };
   }
@@ -38705,6 +38721,11 @@ function holdRowOf(t, h) {
     shares: sh.shares, sharesSrc: sh.src, nav: nv.nav, navDate: nv.date, navSrc: nv.src,
     mv: mv, cost: cs.cost, costSrc: cs.src,
     hp: (h && h.holdProfit != null && isFinite(Number(h.holdProfit))) ? Number(h.holdProfit) : null,
+    /* fw2_v1214_pending_sell：同上（仅账户有、台账无的虚拟行也要透出在途赎回） */
+    pendingSellShares: (h && h.pendingSellShares != null && isFinite(Number(h.pendingSellShares))) ? Number(h.pendingSellShares) : 0,
+    pendingSellAmt: (h && h.pendingSellAmt != null && isFinite(Number(h.pendingSellAmt))) ? Number(h.pendingSellAmt) : 0,
+    pendingSellDate: (h && h.pendingSellDate) || "",
+    onWayNote: (h && h.onWayNote) || "",
     realized: 0, ledgerShares: 0, _t: null, _h: h, _onlyAcct: true
   };
 }
@@ -39255,9 +39276,14 @@ function renderHoldings() {
       ? ' · <b style="color:#A32D2D">台账无流水 · 已按账户份额 ' + fmt(r.shares, 2) + ' 份计市值</b>'
       : ((t.status !== "off" && r.shares <= 0)
         ? ' · <b style="color:#A32D2D">⚠账户与台账均无份额</b>' : '');
+    /* fw2_v1214_pending_sell：在途赎回 chip（资金平衡·标的明细）。份额已申请卖出、尚未确认，
+       该行仍按在盘显示（份额未清零），但必须让用户看见「已在赎回途中」，否则会误读成「份额不平」。 */
+    const _sellChip = (r.pendingSellShares > 0)
+      ? ' <span style="display:inline-block;margin-left:5px;padding:0 5px;border-radius:3px;background:#fef3c7;color:#b45309;font-size:11px;font-weight:600" title="' + esc(r.onWayNote || "赎回申请已受理，份额待确认") + '">赎回在途</span>'
+      : '';
     const sub = t.status === "off"
       ? '<span class="muted" style="font-size:11px">清盘 ' + esc(t.offDate || "") + "</span>"
-      : '<span class="muted" style="font-size:11px">净值 ' + fmt(nav, 3) + (_pfAt2 ? " · 同步 " + _pfAt2.slice(5, 10) : "") + _zeroNote + "</span>";
+      : '<span class="muted" style="font-size:11px">净值 ' + fmt(nav, 3) + (_pfAt2 ? " · 同步 " + _pfAt2.slice(5, 10) : "") + _zeroNote + "</span>" + _sellChip;
     return "<tr class='cb-clickable' data-target-id='" + t.id + "'>" +
       "<td class='num'>" + esc(t.code || "—") + "</td>" +
       "<td>" + esc(t.name) + "<br>" + sub + "</td>" +
@@ -39265,7 +39291,9 @@ function renderHoldings() {
       "<td>" + esc(t.market || "—") + "</td>" +
       '<td><span class="cb-badge ' + (t.status === "on" ? "on" : "off") + '">' + (t.status === "on" ? "在盘" : "清盘") + "</span></td>" +
       "<td class='num'>" + fmt(r.cost) + "<br><span class='muted' style='font-size:11px'>份额 " + fmt(r.shares, 2) + "</span></td>" +
-      "<td class='num'>" + fmt(mv) + "</td>" +
+      "<td class='num'>" + fmt(mv) + (r.pendingSellShares > 0
+        ? "<br><span class='muted' style='font-size:11px' title='赎回申请已受理·份额未确认；仍计入在盘市值，确认后才清仓'>" + fmt(r.pendingSellShares, 2) + " 份 · 约 " + fmt(r.pendingSellAmt) + (r.pendingSellDate ? " · " + esc(String(r.pendingSellDate).slice(5)) : "") + "</span>"
+        : "") + "</td>" +
       '<td class="num ' + pnlCls(pnl) + '">' + (pnl >= 0 ? "+" : "") + fmt(pnl) +
         "<br><span class='muted' style='font-size:11px'>" + (pnlRt >= 0 ? "+" : "") + fmtPct(pnlRt) + "</span></td>" +
       '<td style="white-space:nowrap"><button class="btn btn-sm" data-edit-t="' + t.id + '">编辑</button> ' +
