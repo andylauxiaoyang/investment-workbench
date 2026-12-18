@@ -1791,7 +1791,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 <!-- fw2_v1215_xirr_full_flows（2026-12-15 用户「剩下的工作继续完成」）：TRADE_QUERY 跨日配额恢复后重跑 gen_account_xirr.py，补齐 2018–2026 全量「卖出回银行卡」外部流出（22 笔 → 48 笔，withdraw 156,888.85 → 250,704.66），期初 2025-10-31 账户总资产由 75,267.90 修正为 169,173.75、XIRR 由 +0.52% 修正为 +0.22%（to 2026-12-14 / terminal 20,569.33）。旧值偏低根因：部分年份 trade_list 失败被旧写法 `or {}` 吞成 0 笔（v1211 已加 _call_fail guard，本次 0 失败）。只换内嵌快照，不动 XIRR 求解公式（二分 300 次）、不动现金流判定（充值=流入、取现+卖出回银行卡=流出）。 --><!-- fw2_v1216_data_refresh: 2026-12-15 全量数据刷新（fund 净值到 12-14 / 宏观到 12-15），仅升版记痕 -->
 <!-- fw2_v1218_amt_intraday_quarantine · 2026-12-18 · 成交额日序列不再落当日未结算盘中值（15:35 前摘除，跨日钉死根因）；check_hold_consistency C 项承认账户侧 holding_list≠holding_total 的小额轧差（≤50 元，逐字标注金额）；_rebuild_amt_raw 取数重试 3→8 次（东财 push2his 大响应偶发 RST） -->
 <!-- fw2_v1217_xirr_refresh: 2026-12-15 数据刷新后 XIRR 期末对齐账户总资产 20,647.81（to=2026-12-15） -->
-<span id="verBadge" class="ver-badge">v1219</span><!-- v1219（内部 tag fw2_v1218c_chain_gap；徽标按 README 规则用整数，不带字母后缀）（2026-12-18 用户「这个数据没更新到最新 / 该模块不在自动刷新链里，划进链、全面排查有没有未加入刷新链的模块」）：台账 44 条数据集全量盘点，13 条「有生成器却不在 refresh_all」归位——并行组新增 sec-daily（证券化率日频 M13）/ index-val（深跌买入回撤·估值参考·20 年日线·指数 10 年分位）/ chan（缠论结构·沪深300）/ pool-weekly（基金画像+经理池 A→A1→B→C→D→E+筛选池+重叠矩阵，every_days=7 周更闸门）；串行组新增 pb-ratio（破净率 10 年曲线，含重写内嵌 PB10Y）/ xirr（账户 XIRR，含内嵌 window.ACCOUNT_XIRR 同步）/ v11-bt-data（V11 运行回测 ETF 日线包）。修补两处静默断链：①gen_manager_pool_v3.py 用 sys.argv[1] 取阶段，链里漏了 E 阶段→rankScore 被 D 阶段清空；②gen_account_xirr.py 只写 data/account-xirr.json 而页面读内嵌快照，新增 _embed_account_xirr.py。数据管理页 12 条 DMCONFIG 的 track/script 两端同步纠偏（原写「手工轨·未挂链」与事实相反），并补滞后阈值（日频黄3/红5、周更黄10/红20，原 yellow=None 导致 status=manual 使磁贴仍显示「手动轨」）。新增软失败集合：东财依赖组失败保留上一版、不阻断发布、单独打印。台账 13 条 chain 改 {"type":"group","name":<组 key>}，verify_manifest PASS 44/0 告警。已知未修：index_long 东财 push2his 不可达拒写盘（仍停 12-11，页面显示「滞后·红」，A 股 6 只待加新浪备源、NDX/SPX/N225 无长历史备源）。 --><!-- fw2_v1218_amt_intraday_quarantine · 2026-12-18 · 成交额日序列不再落当日未结算盘中值（15:35 前摘除，跨日钉死根因）；check_hold_consistency C 项承认账户侧 holding_list≠holding_total 的小额轧差（≤50 元，逐字标注金额）；_rebuild_amt_raw 取数重试 3→8 次（东财 push2his 大响应偶发 RST） --><!-- fw2_v1214_pending_sell（2026-12-14 用户「继续」＝承接 v1213 挂账的 TRADE_QUERY 复核）：跨周末配额恢复后实测三项——①016452 在途买入 20.00 元已复核＝2026-12-11 与 12-14 两笔各 10 元银行卡定投（statu=1），与 12-02 缓存值巧合一致，pendingSrc 不再标「未复核」；②096001 12-10 22:38 已全额申请卖出 38.96 份（在途未确认），而 refresh_holdings_ttskill 的 `_pending_from_trades` 旧版第 168 行对卖出直接 continue，导致该基金仍按正常持仓显示 107 元、页面完全看不到赎回在途；③国投（096001）台账 21.46 份缺 2026-11-10 申购（trade_detail 确认 17.50 份 / 50.00 元 / nav 2.8527 / 确认日 11-12），补录后 21.46+17.50=38.96 与账户份额精确闭环。落地：脚本新增 pendingSell 表与 pendingSellShares/Amt/Date/Text 落盘（全额赎回写 onWayNote「全额赎回在途，确认后清仓」），前端 holdRows 透传并在名称列加「赎回在途」chip、市值列加「赎回在途 N 份 · 约 ¥X · 日期」副行；在途买入标签由「在途」改「在途买入」避免与赎回混淆。未动：ACCOUNT_HOLDING 市值口径（在途赎回未确认前市值仍计）、回测引擎、信号阈值、T 系判定。 --><!-- fw2_v1214_016452_gap：016452 台账 265.68 份 vs 账户 168.69，差 96.99 份——已定位为「台账从未记录 2026-03-12 两笔卖出」（trade_detail 确认 6,904.62 份 / 13,426.72 元 + 96.81 元零头，合计 6,954.40 份、nav 1.9446、确认日 2026-03-17），且台账另缺 2026-01-20~03-06 约 30 笔 50 元买入（见 gridUsage.funds['016452'].buys），故 96.99 只能作为净差、无法唯一分摊到单笔；本轮不补该笔，等用户拍板是否按净差补卖出（会影响已实现口径）。 --><!-- fw2_v1213_capbal_audit：资金平衡稽核修复（2026-12-11）——①明细零份额僵尸行不再混进在盘（合计与 KPI 差 0.14 消除）；②净资产趋势末点改取 calcSecurities+calcCash−负债，与 KPI 净资产严格同源（旧末点用台账重放份额，差 151.70）；③图下口径提示披露末点同源与 2026-12-11 货基本金补记造成的单日跃升；④现金卡改「现金流水净额」并注明货基计入证券；⑤累计卡说明「与原两卡之和相差 2,483.75 不是舍入差」；⑥syncLedgerTx 对台账已覆盖但未建标的补建清盘标的，防已实现静默漂移 8.19。 --><!-- fw2_v1212_hold_flat：用户 2026-12-11「持仓直接显示明细标的即可，不在按照指数类别显示」——
+<span id="verBadge" class="ver-badge">v1220</span><!-- fw2_v1220_dm_honest（2026-12-18 用户「开工」＝按数据管理全量排查结论落地五项）：①新增第 49 条「账户 XIRR 快照」——gen_account_xirr.py 与 _embed_account_xirr.py 自 v1219 起就在串行组 xirr 每天跑、页面读内嵌 window.ACCOUNT_XIRR，但 48 条里没有它，等于每天改页面却看不见有没有更；阈值按日频黄3/红5。②「台账/资金平衡」改按 capital-balance / watchlist-data / ledger-import 三文件【最旧】日期计滞后（原取最新，实测 capital-balance 2026-09-23 停更 86 天、watchlist 10-22 停更 57 天，都被 12-14 的 ledger-import 盖住，页面只显示 12-14）。③「投资逻辑三态快照」取 adoptedAt（2026-11-23），原来 time=None 导致页面显示「状态未知」。④两条轨道文案与链事实对齐：发现层候选登记表由「手工轨（未挂链）」改「日轨（组）」+黄3/红7（gen_discovery.py 一直在串行组 discovery 日更，原文案与事实相反）；持仓穿透改「日轨（组）·季报口径」+黄95/红125。⑤新增 lagStatus=quarter 季报口径：季报数据的「报告期」比今天落后 30~120 天是结构性的，不超 red 即记「季报口径 N 天」，既不冒充「手动轨」也不冒充「新鲜」；国家队十大股东同期如实标注「静态内嵌·无生成器·最近报告期 2026-06-30」。⑥data/account-xirr.json 补进发布清单（原 42 项里没有，线上缺备份件）。未动：任何数据口径、信号判定、回测引擎与页面金额计算。 --><!-- v1219（内部 tag fw2_v1218c_chain_gap；徽标按 README 规则用整数，不带字母后缀）（2026-12-18 用户「这个数据没更新到最新 / 该模块不在自动刷新链里，划进链、全面排查有没有未加入刷新链的模块」）：台账 44 条数据集全量盘点，13 条「有生成器却不在 refresh_all」归位——并行组新增 sec-daily（证券化率日频 M13）/ index-val（深跌买入回撤·估值参考·20 年日线·指数 10 年分位）/ chan（缠论结构·沪深300）/ pool-weekly（基金画像+经理池 A→A1→B→C→D→E+筛选池+重叠矩阵，every_days=7 周更闸门）；串行组新增 pb-ratio（破净率 10 年曲线，含重写内嵌 PB10Y）/ xirr（账户 XIRR，含内嵌 window.ACCOUNT_XIRR 同步）/ v11-bt-data（V11 运行回测 ETF 日线包）。修补两处静默断链：①gen_manager_pool_v3.py 用 sys.argv[1] 取阶段，链里漏了 E 阶段→rankScore 被 D 阶段清空；②gen_account_xirr.py 只写 data/account-xirr.json 而页面读内嵌快照，新增 _embed_account_xirr.py。数据管理页 12 条 DMCONFIG 的 track/script 两端同步纠偏（原写「手工轨·未挂链」与事实相反），并补滞后阈值（日频黄3/红5、周更黄10/红20，原 yellow=None 导致 status=manual 使磁贴仍显示「手动轨」）。新增软失败集合：东财依赖组失败保留上一版、不阻断发布、单独打印。台账 13 条 chain 改 {"type":"group","name":<组 key>}，verify_manifest PASS 44/0 告警。已知未修：index_long 东财 push2his 不可达拒写盘（仍停 12-11，页面显示「滞后·红」，A 股 6 只待加新浪备源、NDX/SPX/N225 无长历史备源）。 --><!-- fw2_v1218_amt_intraday_quarantine · 2026-12-18 · 成交额日序列不再落当日未结算盘中值（15:35 前摘除，跨日钉死根因）；check_hold_consistency C 项承认账户侧 holding_list≠holding_total 的小额轧差（≤50 元，逐字标注金额）；_rebuild_amt_raw 取数重试 3→8 次（东财 push2his 大响应偶发 RST） --><!-- fw2_v1214_pending_sell（2026-12-14 用户「继续」＝承接 v1213 挂账的 TRADE_QUERY 复核）：跨周末配额恢复后实测三项——①016452 在途买入 20.00 元已复核＝2026-12-11 与 12-14 两笔各 10 元银行卡定投（statu=1），与 12-02 缓存值巧合一致，pendingSrc 不再标「未复核」；②096001 12-10 22:38 已全额申请卖出 38.96 份（在途未确认），而 refresh_holdings_ttskill 的 `_pending_from_trades` 旧版第 168 行对卖出直接 continue，导致该基金仍按正常持仓显示 107 元、页面完全看不到赎回在途；③国投（096001）台账 21.46 份缺 2026-11-10 申购（trade_detail 确认 17.50 份 / 50.00 元 / nav 2.8527 / 确认日 11-12），补录后 21.46+17.50=38.96 与账户份额精确闭环。落地：脚本新增 pendingSell 表与 pendingSellShares/Amt/Date/Text 落盘（全额赎回写 onWayNote「全额赎回在途，确认后清仓」），前端 holdRows 透传并在名称列加「赎回在途」chip、市值列加「赎回在途 N 份 · 约 ¥X · 日期」副行；在途买入标签由「在途」改「在途买入」避免与赎回混淆。未动：ACCOUNT_HOLDING 市值口径（在途赎回未确认前市值仍计）、回测引擎、信号阈值、T 系判定。 --><!-- fw2_v1214_016452_gap：016452 台账 265.68 份 vs 账户 168.69，差 96.99 份——已定位为「台账从未记录 2026-03-12 两笔卖出」（trade_detail 确认 6,904.62 份 / 13,426.72 元 + 96.81 元零头，合计 6,954.40 份、nav 1.9446、确认日 2026-03-17），且台账另缺 2026-01-20~03-06 约 30 笔 50 元买入（见 gridUsage.funds['016452'].buys），故 96.99 只能作为净差、无法唯一分摊到单笔；本轮不补该笔，等用户拍板是否按净差补卖出（会影响已实现口径）。 --><!-- fw2_v1213_capbal_audit：资金平衡稽核修复（2026-12-11）——①明细零份额僵尸行不再混进在盘（合计与 KPI 差 0.14 消除）；②净资产趋势末点改取 calcSecurities+calcCash−负债，与 KPI 净资产严格同源（旧末点用台账重放份额，差 151.70）；③图下口径提示披露末点同源与 2026-12-11 货基本金补记造成的单日跃升；④现金卡改「现金流水净额」并注明货基计入证券；⑤累计卡说明「与原两卡之和相差 2,483.75 不是舍入差」；⑥syncLedgerTx 对台账已覆盖但未建标的补建清盘标的，防已实现静默漂移 8.19。 --><!-- fw2_v1212_hold_flat：用户 2026-12-11「持仓直接显示明细标的即可，不在按照指数类别显示」——
      持仓表（#hdTable）删掉 v796 的「指数家族分组 + 组头小计 + 点击展开/收起」：
      ①分组构建（famRows/famOrder/mergeFam）整段下线；②组头行（.idx-group）与 idx-detail 隐藏逻辑删除，
      改为 sorted.forEach 逐只 detailRow(...,flat=true)；③#hdTable 上的 .idx-group 点击委托删除；
@@ -11192,7 +11192,8 @@ const DMCONFIG = [
   ['index_daily','指数日线基准','宏观环境','日线·按需','月轨','腾讯 newfqkline（主）× 新浪日K（备；000922/000985 新浪历史不足时回退中证指数官网），末 8 交易日逐值对拍','gen_index_bench.py（refresh_all 日频组）','—',15,45],
   ['screen_rules','筛选规则','策略执行','手动','手动轨','用户规则','—','—',null,null],
   ['holdings','持仓','我的持仓','日','日轨','天天基金 ttskill CLI（ACCOUNT_HOLDING 登录态实时查询 holding_total/holding_list/holding_hqb，marketValue/收益/总资产=账户权威）+ 东财 lsjz × 天天基金 pingzhongdata 净值 API 双通道；份额只随最新对账单重建；ttskill 失效自动退回公开净值 API 兜底','refresh_holdings_group.py（refresh_all 全域链：rebuild 或 ttskill→nav 兜底）','—',3,5],
-  ['user_track','台账/资金平衡','资金平衡','手动','手动轨','自选=资料库「理财·自选表」实时拉取；台账/资金平衡=本机录入（localStorage，无外部互验，无法自动）','—（无本地生成器：浏览器 localStorage 写出只读镜像）','verify_watchlist（四处一致）',null,null],
+  ['account_xirr','账户 XIRR 快照','资金平衡','日','日轨（组）','ttskill 外部流水（TRADE_QUERY 49 笔）+ 账户总资产终端值求解；页面读内嵌 window.ACCOUNT_XIRR（无快照才回退成本口径），data/account-xirr.json 为同源备份','gen_account_xirr.py + _embed_account_xirr.py（refresh_all 串行组 xirr；429 时整组软失败、保留上一版）','—',3,5],
+  ['user_track','台账/资金平衡','资金平衡','手动','手动轨','自选=资料库「理财·自选表」实时拉取；台账/资金平衡=本机录入（localStorage，无外部互验，无法自动）；本条按 capital-balance / watchlist-data / ledger-import 三者中【最旧】的日期计滞后（v1220 前取最新，两个 60~90 天滞后被盖住）','—（无本地生成器：浏览器 localStorage 写出只读镜像）','verify_watchlist（四处一致）',null,null],
   ['news','财经资讯（实时聚合）','财经资讯','实时','实时轨','新浪 × 金十 × 华尔街见闻 × 公告 × IR（前端实时聚合，不落盘）','页面内 aggregateNews','—',null,null],
   ['sources','数据源清单','数据管理','月','月轨','数据源登记表 DAR（按数据集登记主源/校验源与双源口径；与数据管理条目粒度不同，单源例外显式披露）','sources.json 登记维护','—',15,45],
   ['bench_long','长基准（经理超额）','基金数据','月','月轨','天天基金 pingzhongdata 净值（主）× 东财 f10/lsjz（备，末 10 净值日逐值对拍）4 风格 ETF 代理','gen_index_bench_extra.py（refresh_all 日频组；_mgr_excess.py 为消费方）','—',15,45],
@@ -11201,7 +11202,7 @@ const DMCONFIG = [
   ['v11_signal','V11 赔率狙击信号','交易信号','日','日轨','腾讯 newfqkline 日线（bt_data）× bt_signal.entry_signal（V11 机械化狙击：赔率=前高空间/回撤腿≥2.5，3×ATR 止损，吊灯=峰值×0.85；独立于网格信号）','gen_v11_signal.py（refresh_all 日频组内）','—',3,5],
   ['v11_signal_hist','V11 赔率狙击信号历史快照','交易信号','日','日轨','读 gen_v11_signal.py 当日产物（每只 ETF 信号判定+数据日收盘价），按日期幂等 upsert','gen_v11_signal_hist.py（refresh_all 日频组内）','—',3,5],
   ['v11_backtest','V11 赔率狙击信号回测统计','交易信号','日','日轨','读 v11-signal-hist.json × data/index-daily.json（基准沪深300；防前视=数据日后首个数据日买入，持有 20 个数据日）','gen_v11_backtest.py（refresh_all 日频组内）','—',3,5],
-  ['sm_ashare','国家队十大股东（A股）','聪明的钱','季','季轨','东财 F10 十大股东（定期报告披露·中报8月底/三季报10月底）','—（SM_ASHARE 内嵌注入）','—',90,120],
+  ['sm_ashare','国家队十大股东（A股）','聪明的钱','季','季轨','东财 F10 十大股东（定期报告披露·中报8月底/三季报10月底）；★静态内嵌块 window.SM_ASHARE，无生成器、链外，最近报告期只到 2026-06-30（三季报未接数，待单独一轮）','—（SM_ASHARE 内嵌注入）','—',90,120],
   ['manager_pool', '基金经理筛选池', '基金数据', '月重筛', '周更组', '天天基金公开接口（全市场经理列表/详情/阶段涨幅）× 东财画像+持仓穿透，绕过理杏仁 Open API', 'gen_manager_pool_v3.py（refresh_all 周更组 pool-weekly：A→A1→B→C→D→E）', '—', 10, 20],
   ['macro_extra','美林时钟补充指标','宏观环境','月','月轨','国家统计局（工业利润/房地产开发投资累计同比）+ 东方财富 datacenter-web（出口/社零/固投）+ 新浪 MacPage（全社会用电量）','gen_macro_extra.py（v881d 起挂 refresh_all GROUPS macro 日频组）','_verify_macro_extra.py（gate 数据集 macro_extra）',15,45],
   ['pb_ratio', '破净率10年曲线', '宏观环境', '周', '周轨（组）', '乐咕乐股 below-net-asset-statistics-data（全A破净股占比，日频→周锚取末值；直连，不经 akshare）', 'gen_pb_ratio.py + _embed_pb_ratio.py（refresh_all 串行组 pb-ratio，重写 index.html 内嵌 PB10Y）', '—', 7, 10],
@@ -11211,7 +11212,7 @@ const DMCONFIG = [
   ['nav_hold','持仓迷你净值序列','我的持仓','日','日轨（bundle 内）','data/fund-daily.json 持仓 codes 子集（24 只，离线派生·无网络；首屏 8MB 大文件的秒级引导）','gen_nav_hold.py（_make_bundle.py 内）','—',3,5],
   ['last_sell','卖出基准镜像（T16）','交易信号','日','日轨','天天基金账户 trade_detail 卖出流水（成交净值/确认日/份额/金额）；90 天窗口内建锚，窗口外只留档','gen_last_sell.py（refresh_all SERIAL_AFTER）','_audit_last_sell_link.py（静态链路审计）',3,5],
   ['signals_backtest','交易信号样本外回测','交易信号','日','日轨','signals-hist.json × fund-daily 净值 × index-daily 沪深300（离线·防前视：数据日后首个净值日买入，持有20个净值日；pending 不计入）','gen_backtest.py（refresh_all fund-daily 组）','—',3,5],
-  ['fund_jjcc','持仓穿透·前十大重仓股','交易信号','季·披露后','手动轨','天天基金 F10 公开接口前十大重仓股（24 只持仓基金，货基/债基/QDII 按口径排除；000834 源站自身停更）；季度披露，最后更新＝报告期 concDate 非刷新日，跨季滞后属正常；2026-11-27 重跑 23/24，096001 仍 514 保留原值','gen_fund_jjcc.py（v881d 重建，refresh_all SERIAL_AFTER jjcc 组）','—',null,null],
+  ['fund_jjcc','持仓穿透·前十大重仓股','交易信号','季·披露后','日轨（组）·季报口径','天天基金 F10 公开接口前十大重仓股（24 只持仓基金，货基/债基/QDII 按口径排除；000834 源站自身停更）；季度披露，最后更新＝报告期 concDate 非刷新日，跨季滞后属正常；2026-11-27 重跑 23/24，096001 仍 514 保留原值','gen_fund_jjcc.py（v881d 重建，refresh_all SERIAL_AFTER jjcc 组）','—',95,125],
   /* v938：pe-hist / index-long 进了发布清单但两端 DMCONFIG 未登记 → _audit_dm_v845 报 unregistered、gate 拒发（v937 亦同坑）。手工轨，不判滞后。 */
   ['pe_hist', '指数10年分位序列', '策略执行', '低频', '日轨（组）', '多源合成（理杏仁/中证/东财）· 7 指数 10 年日频；pe_ttm＝估值分位、price＝动量分位', 'gen_pe_hist.py（refresh_all 并行组 index-val）', '—', 3, 5],
   ['index_long', '指数20年日线', '策略执行', '低频', '日轨（组）', '指数日线 20 年 · 9 只（沪深300/A500/红利/创业板50/日经/纳指等）', 'gen_index_long.py（refresh_all 并行组 index-val；任一指数取数失败即拒写盘、软失败保留旧版）', '—', 3, 5],
@@ -11225,7 +11226,7 @@ const DMCONFIG = [
   ['logic_state','投资逻辑三态快照（大脑出口）','策略执行','手动','手动轨','投资逻辑页三态点选 → 人工落盘（61 条可执行 + 6 条 BT）','—','verify_logic_state.py',null,null],
   ['v11_bt_data', 'V11 赔率狙击 · 运行回测 ETF 日线包', '策略执行', '日', '日轨（组）', 'bt_data.fetch_etf 东财/腾讯日线（15 只宽基/行业 ETF，2015-01-01 起；use_cache=False；成功<12 只拒写盘）', 'gen_v11_bt_data.py（refresh_all 串行组 v11-bt-data）', '—', 3, 5],
   /* fw2_v1155_discovery_layer：发现层候选统一登记表（四源只读汇总，手工轨；只登记不接预算）。 */
-  ['discovery_registry','发现层候选统一登记表','策略执行','日·按需','手工轨（未挂链）','四源只读汇总（V11 赔率狙击 15 / index-dd 回撤≥30% 55 / 自选 11 / 筛选 40；共 121 只、跨源同码 0）；只登记不接预算','gen_discovery.py','—',null,null],
+  ['discovery_registry','发现层候选统一登记表','策略执行','日·按需','日轨（组）','四源只读汇总（V11 赔率狙击 15 / index-dd 回撤≥30% 55 / 自选 11 / 筛选 40；共 121 只、跨源同码 0）；只登记不接预算','gen_discovery.py（refresh_all 串行组 discovery）','—',3,7],
 ];
 /* v694 fw2_v694_dm_instr_fix：数据管理模块信息对齐 + 指令全书修订（用户 2026-10-24「数据管理是否最新/所有指令是否有用/全域是否覆盖所有信息」三问审计）。
    ① DMCONFIG 24→29 项：补 chain_extra/signals_hist/v11_signal/v11_signal_hist/v11_backtest（_gen_data_mgmt.py 早有、页面漏显）；
@@ -11290,18 +11291,18 @@ async function renderDataMgmt() {
       refresh: jr.refreshStatus || 'ok', note: jr.refreshNote || '',
     };
   });
-  const stMap = { ok: ['新鲜', 'ok'], warn: ['滞后 · 黄', 'warn'], late: ['滞后 · 红', 'late'], manual: ['手动轨', 'manual'], realtime: ['实时抓取', 'ok'], unknown: ['状态未知', 'warn'], noload: ['状态文件未加载', 'late'] };
+  const stMap = { ok: ['新鲜', 'ok'], warn: ['滞后 · 黄', 'warn'], late: ['滞后 · 红', 'late'], manual: ['手动轨', 'manual'], quarter: ['季报口径', 'ok'], realtime: ['实时抓取', 'ok'], unknown: ['状态未知', 'warn'], noload: ['状态文件未加载', 'late'] };
   /* v788：刷新状态维度（破假绿）——与新鲜度独立：文件新鲜不等于上次刷新成功 */
   const refMap = { ok: ['刷新正常', 'ok'], fail: ['刷新失败', 'late'], degraded: ['降级·旧值', 'warn'] };
   if (skeleton) { stMap.noload = ['状态加载中', 'warn']; refMap.ok = ['待校验', 'warn']; }
-  const cnt = { ok: 0, warn: 0, late: 0, manual: 0, realtime: 0, unknown: 0, noload: 0 };
+  const cnt = { ok: 0, warn: 0, late: 0, manual: 0, quarter: 0, realtime: 0, unknown: 0, noload: 0 };
   let cntFail = 0, cntDeg = 0;
   /* fw2_v1041_dm_fold：默认只列「需要注意」的行（滞后黄/红、刷新失败或降级、手动轨、状态未知），
      新鲜且刷新正常的行默认收起——实测 41 行里 32 行全绿，不折叠等于每次滚 40 多行去确认「没变化」。
      折叠只改视图：tr 全部保留在 DOM（可搜索、可复制），不删行、不改任何判定口径。 */
   const showAll = !!state.dmShowAll;
   let needN = 0;
-  const isNeed = (r) => !((r.status === 'ok' || r.status === 'realtime') && r.refresh === 'ok');
+  const isNeed = (r) => !((r.status === 'ok' || r.status === 'realtime' || r.status === 'quarter') && r.refresh === 'ok');
   rows.forEach((r) => {
     cnt[r.status] = (cnt[r.status] || 0) + 1;
     if (r.refresh === 'fail') cntFail++;
@@ -11318,11 +11319,12 @@ async function renderDataMgmt() {
     '<span class="chip ' + (cnt.late ? 'lag-late' : 'lag-ok') + '">滞后红 ' + cnt.late + '</span>' +
     '<span class="chip lag-warn">黄 ' + cnt.warn + '</span>' +
     '<span class="chip lag-ok">新鲜 ' + cnt.ok + '</span>' +
+    (cnt.quarter ? '<span class="chip lag-ok">季报 ' + cnt.quarter + '</span>' : '') +
     '<span class="chip" style="background:var(--panel-2,#f8f9fb)">手动 ' + cnt.manual + '</span>' +
     (cnt.realtime ? '<span class="chip lag-ok">实时抓取 ' + cnt.realtime + '</span>' : '') +
     '</div>' +
     '<details style="margin-top:6px"><summary style="cursor:pointer;font-size:var(--fs-xs,12px);color:var(--txt3,#5b6472)">滞后口径与判定说明（点开查看）</summary>' +
-    '<div style="font-size:var(--fs-xs,12px);color:var(--txt3,#5b6472);margin-top:4px;line-height:1.65">滞后口径（距最后一次成功更新）：日频 黄3天/红5天 · 周频 黄7/红10 · 月频 黄15/红45（=月周期30+15缓冲）· 季频 黄90/红120。手动轨（台账/筛选规则=本机录入）不判滞后，仅显示距上次更新天数。每次更新后由 _gen_data_mgmt.py 自动回写本页日期（★v845：顶部「状态文件回写」只是状态文件生成时间，不代表数据已刷新；每行「最后更新」才是该数据集自身数据日期）。顶部「刷新失败/降级旧值」徽章为本次刷新结果（与新鲜度独立：文件新鲜不等于上次刷新成功）；失败/降级时在明细表「刷新状态」列悬停可看原因。</div></details>';
+    '<div style="font-size:var(--fs-xs,12px);color:var(--txt3,#5b6472);margin-top:4px;line-height:1.65">滞后口径（距最后一次成功更新）：日频 黄3天/红5天 · 周频 黄7/红10 · 月频 黄15/红45（=月周期30+15缓冲）· 季频 黄90/红120。季报口径（持仓穿透 黄95/红125、国家队十大股东 黄90/红120）：数据本身按报告期，报告期落后今天 30~120 天是结构性的，只要没超 red 就记「季报口径 N 天」、不计红也不计新鲜；超过 red 才算真逾期。手动轨（台账/资金平衡/筛选规则/三态快照=本机录入或人工落盘）不判滞后，仅显示距上次更新天数。每次更新后由 _gen_data_mgmt.py 自动回写本页日期（★v845：顶部「状态文件回写」只是状态文件生成时间，不代表数据已刷新；每行「最后更新」才是该数据集自身数据日期）。顶部「刷新失败/降级旧值」徽章为本次刷新结果（与新鲜度独立：文件新鲜不等于上次刷新成功）；失败/降级时在明细表「刷新状态」列悬停可看原因。</div></details>';
   dash.innerHTML =
     '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px">' +
     rows.map((r) => {
@@ -11343,7 +11345,7 @@ async function renderDataMgmt() {
     '<button type="button" class="btn btn-sm" data-dmrow="need" style="' + (showAll ? '' : 'border-color:var(--brand-ink);color:var(--brand-ink);font-weight:600') + '">只看需要注意 ' + needN + '</button>' +
     '<button type="button" class="btn btn-sm" data-dmrow="all" style="' + (showAll ? 'border-color:var(--brand-ink);color:var(--brand-ink);font-weight:600' : '') + '">展开全部 ' + rows.length + '</button>' +
     '</div>' +
-    '<div style="font-size:var(--fs-xs,12px);color:var(--txt3,#5b6472);margin-bottom:8px">默认只列「需要注意」的 ' + needN + ' 行（滞后黄/红 · 刷新失败或降级 · 手动轨 · 状态未知）；其余 ' + (rows.length - needN) + ' 行新鲜且刷新正常，已收起以免每次滚 40 多行确认「没变化」。行仍在页面里，展开即见。</div>' +
+    '<div style="font-size:var(--fs-xs,12px);color:var(--txt3,#5b6472);margin-bottom:8px">默认只列「需要注意」的 ' + needN + ' 行（滞后黄/红 · 刷新失败或降级 · 手动轨 · 状态未知；季报口径按披露节奏正常，不在此列）；其余 ' + (rows.length - needN) + ' 行新鲜且刷新正常，已收起以免每次滚 40 多行确认「没变化」。行仍在页面里，展开即见。</div>' +
     '<div style="overflow-x:auto"><table class="tbl" style="width:100%;min-width:1040px;border-collapse:collapse;font-size:var(--fs-xs,12px)">' +
     '<thead><tr>' +
     '<th style="text-align:left;padding:6px 8px;background:var(--panel-2,#f8f9fb)">数据集</th>' +
