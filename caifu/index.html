@@ -1903,7 +1903,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 <!-- fw2_v1215_xirr_full_flows（2026-12-15 用户「剩下的工作继续完成」）：TRADE_QUERY 跨日配额恢复后重跑 gen_account_xirr.py，补齐 2018–2026 全量「卖出回银行卡」外部流出（22 笔 → 48 笔，withdraw 156,888.85 → 250,704.66），期初 2025-10-31 账户总资产由 75,267.90 修正为 169,173.75、XIRR 由 +0.52% 修正为 +0.22%（to 2026-12-14 / terminal 20,569.33）。旧值偏低根因：部分年份 trade_list 失败被旧写法 `or {}` 吞成 0 笔（v1211 已加 _call_fail guard，本次 0 失败）。只换内嵌快照，不动 XIRR 求解公式（二分 300 次）、不动现金流判定（充值=流入、取现+卖出回银行卡=流出）。 --><!-- fw2_v1216_data_refresh: 2026-12-15 全量数据刷新（fund 净值到 12-14 / 宏观到 12-15），仅升版记痕 -->
 <!-- fw2_v1218_amt_intraday_quarantine · 2026-12-18 · 成交额日序列不再落当日未结算盘中值（15:35 前摘除，跨日钉死根因）；check_hold_consistency C 项承认账户侧 holding_list≠holding_total 的小额轧差（≤50 元，逐字标注金额）；_rebuild_amt_raw 取数重试 3→8 次（东财 push2his 大响应偶发 RST） -->
 <!-- fw2_v1217_xirr_refresh: 2026-12-15 数据刷新后 XIRR 期末对齐账户总资产 20,647.81（to=2026-12-15） -->
-<span id="verBadge" class="ver-badge">v1244</span><!-- fw2_v1244_thesis_p1（2026-12-25 发 P1）：建仓计划 5 标量接 plan、67 条规则三态默认态接 logic.defaultState（值不变），总纲真源条加「默认态 67 条一致」交叉校验 chip --><!-- fw2_v1243_thesis_src（2026-12-25 用户「投资总纲如何优化，清晰明了、实用、便于随时调整」）：投资纲领参数真源化 P0——新增 edit_work/data/thesis.json（targets/sigThr/gates/plan）＋ _thesis_build.py 注入内嵌块 window.__THESIS_JSON__（--check 验漂移）；SIG_THR_DEF / TG_THESIS_DEF / P2_GATE_CFG / P2_DD_CFG.minDays / SIGNALS_CFG.barbell.target 改读该块（localStorage 仍优先，数值零改动）；总纲页顶部新增「参数真源」条（版本/更新时间/本机覆盖项数/导出本机参数/以真源重置本机）。未动任何阈值数值与清单金额。 --><!-- fw2_v1242_order_dt（2026-12-25 用户「交易清单需要更新到最新数据日期，所以清单要标记清楚数据日期，以免数据之后导致的信号错误」）：交易清单卡头下新增「数据日期」行（#ordDtLine）——chip 给「最新净值日 + 距今天数」（0 天绿 / 1 天琥珀 / ≥2 天红），右侧写净值日范围与逐日分布（如「12-23 为主 10 只 / 12-24 3 只」）、持仓快照时刻（state._pfAt）、清单生成时刻（渲染时浏览器时间）；净值日不是今天时给一行琥珀说明「本单按 X 及更早净值算，今天净值要等披露后重跑 refresh_all.py 才进库」；某只 holdD（持仓同步的已结算净值日）< navD（该只净值序列末点）时红字点名（＝v883 那个「净值下沉」缺陷的表征）；无净值序列的（货基/成本兜底）单独列出。参考净值列每格加 title「净值日 YYYY-MM-DD」；「复制清单」「复制买入清单」文本首行也带这行日期。barbellPerFund 的 per[] 新增 navD/holdD/pxSrc 三字段（只增不改，mv/px 计算零改动）。口径边界：只算自然日差，不判断「今天是否交易日」（交易日历不在库内，按项目规则 6 不臆断）；海外基金披露晚 T+1~T+2 属常态，只体现在「净值日分布」里，不报红。 --><!-- fw2_v1241_unify_read（2026-12-25 用户三问答复「1、授权 2、可以 3、统一读数」）：①新增全局 window.sigActRows()——把信号页「行动档 → 清单行」的构造与过滤（剔 P1/P2 穿透个股、剔三态＝关、只留 lvl=act、剔 T10 汇总行）抽成可供四桶卡调用的入口，读 window.__sigAllRows；后者在 renderSignalDash 每次渲染时刷新（原来只有加载期赋过一次，信号重算后四桶卡会读到另一批行）。②mergedOrderHtml(argRows) 支持无参调用（自动取上者），新增第 ⑥ 段「执行后落点」：pileF ＝ 动作后市值再叠加「档位级」（src='reb'）买卖，**只加 reb 不加 act**（标的级网格买入已在 mvA 里，再加会重复计入）；分母 totF ＝ tot − net，所以执行后占比加总恰为 100%。③明细表 7 列 → 8 列，在「动作后」后插入「执行后」（仍偏离标红），mvAAll 说明行后补一句「执行后＝全部做完的落点，四桶卡同源」。④四桶卡（bucketCardHtml）每档新增「执行后 X% · ±pp（仍偏离）」行，读数取自 window.rebalOrderCardHtml() 返回的 info（LAST_MERGE），信号未就绪显示「—」而不是假装达标；卡内口径段改写为「实际＝动作前 / 执行后＝清单做完 / 动作后＝中间态」。⑤复制清单文本的四档行补「→ 执行后」。⑥脚注「预填脚本快照已作废」改为「已按本单重新授权（2026-12-25 授权 D）5 笔 ¥5,319」。未动：信号判定 / 阈值 / 三态、取价链、买卖金额算法、下单边界。 --><!-- fw2_v1240_mva_note_branch（2026-12-25）：v1239 那行说明原来只写「差额是卖出所得现金」，在「零卖出 + 有网格买入」时方向相反会写反。改为方向中性措辞——「与动作前的差额 ¥X 是这一步还没落地的钱（卖出所得现金待回补，或网格买入已先计入而款/份额还没动）」，并用 Math.abs 显示金额；不加分支、不引入第二套文案。计算与清单金额零改动。 --><!-- fw2_v1239_mva_note（2026-12-25 补一句口径说明，不改任何计算）：合并清单折叠明细的「动作后」占比按动作前合计作分母（卖出所得是现金、尚未回补档内），四档加起来 <100%（实测 72.8%），容易被读成「占比算错了」。在明细表下补一行动态说明：动作后四档合计金额 + 占四档内百分比 + 差额＝卖出待回补现金 + 按清单买回后回到 100%，并注明「偏离列按同一分母算，不要拿动作后列横比」；数值全部现算（mvAAll = 各档 mvA 之和），无写死。 --><!-- fw2_v1238_merge_order（2026-12-25 用户「持仓信号 · 需要执行的动作和 T10 杠铃再平衡（四档失衡）· 调仓单需要合并成一个表格，本质上都是需要交易的清单，只是调仓原因不一样，并且杠铃配置需要结合持仓信号需要执行的动作后做再平衡」）：①一张表替代 v1237 的上下两块——新函数 mergedOrderHtml(rows) 成为 window.rebalOrderCardHtml 的唯一实现，v1237 的「上半标的级动作表」不再单独渲染（卡内 #sigActCard 只作容器）；列＝方向/档位/基金/金额/参考净值/≈份额/依据与理由，先卖段（标的级 → 四档超配减仓）后买段（标的级网格 → 四档低配补入），同一只同向合并成一行、金额相加、理由两段（①标的级/档位 ②量级与口径）。②再平衡改「结合标的级动作后重算」：先把逐只动作折成动作后市值（全出→0、减仓按「减1/4」等比例或方案里的 ¥金额、网格买入按「网格买入 ¥N/档」加回、拦截不新增买入、条件式未达价不预扣），再用它算四档占比与偏离；分母仍取动作前四档内合计（卖出所得是现金、随后补回档内，缩小分母会让占比凭空变大）。③买入侧排除「标的级要卖」与「拦截」的标的（止损的钱不买回同一只），缺口由档内其余标的按动作后市值占比承接；买入金额优先用标的级卖出所得支付、不足才动超配档（只减到够付，剩余超配留档并写明）。④明细表由 6 列扩 7 列（动作前/动作后占比对照），CSS 新增 .rk-merge 列宽 6/9/22/10/9/9/35 与 .rk-sub 7 列重分配（防止 v505d 型列错位）。⑤旧口径 rebalOrderHtml() 保留但不再渲染；「复制清单」不再重复前置 __sigOrderTxt（合并文本已含标的级段）。⑥金额与 _trade_entry_v2_t10.py 的 5 笔 ¥3,773 授权快照已不一致，脚注写明「须重新授权锁新金额」，脚本常量未改。仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1237_sig_order（2026-12-25 用户「交易清单是不是放在交易信号里比较好？放信号效率前面，点击交易信号直接显示清单」＋「新的交易清单要包含持仓信号里需要执行的信号」，选方案 A）：①撤掉 v1236 在「策略执行」里的 data-st="order" 页签与 #stp-order 面板，9 个 tab 复原（清单只留一处，不再双份维护）；②「交易信号」内层新增第一颗 data-sigtab="order"「交易清单」并设为默认落点（_sigTab='order'；fw2_sig_tab_v1 只写不读，故每次进来都先看清单，不记忆上次）；③清单页上半＝持仓信号「行动」档逐只动作表（信号代码＋中文名／基金／行动方案／数据日，排除 T10 汇总行），下半＝原 T10 四档再平衡调仓单（rebalOrderHtml 本体未改）【已由 v1238 合并为一张表】；④同码冲突（标的级要卖、再平衡要买）只提示红字、不改金额，保住与 _trade_entry_v2_t10.py 的逐行对账；⑤「复制清单」文本合并两块。仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1236_order_module（2026-12-25 用户「交易清单单独设置模块，放在杠铃资产配置前面」）：T10 四档再平衡调仓单从「杠铃资产配置」里的一张卡，升为「策略执行」的独立子页签。①#stratTabs 在「杠铃资产配置」前插入 data-st="order"「交易清单」按钮（默认 active 仍在 alloc，首屏不变）；②新增 #stp-order 面板（排在 stp-alloc 之前）；③__stratActiveTab 白名单加 order、__stratPaneRender 加 order 分支（未就绪 400ms 重试，同 dd/v11）、switchStratTab 的重绘名单加 order；④stratHeadInfo 加 order 分支（状态头显示「交易清单 · T10 四档再平衡」+ 偏离带/四档目标/四档内合计）；⑤renderStratAlloc 拼装去掉 rebalOrderHtml()。清单本体、调仓理由列、两个复制按钮、口径脚注一律未改，只换渲染位置；仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1235_rebal_why（2026-12-25 用户「清单内加上卖出，买入理由」）：调仓单表第 7 列由「说明」改为「调仓理由」，两行——第一行＝该档为什么动（结构占比 vs 目标 → 偏离 pp ＋ 该档本次需调金额，收缩时隐去金额），第二行＝为什么动这一只（档内当前市值占比 ＋ 本次金额占它自身市值的百分比，卖出另给「卖后余 %」；新开仓档给配置权 w）。数据全部取自 barbellPerFund 的 mv/qty/px 与目标权重现算，未写死数字；CSS 仅对第 7 列解除 nowrap+省略号并给 why-k 灰字，列宽 7/10/27/11/10/10/25（原 7/11/28/12/11/11/20），min-width 620→700。「复制清单」文本每行追加「｜理由」；「复制买入预填清单」保持「代码 名称 整数金额」纯净格式不变（脚本逐行对账依赖它）。未动：算法（偏离门槛 slotBand、档内市值占比分摊、两侧等比收缩）、金额口径、买卖合计、取价链、下单边界。 --><!-- fw2_v1234_t10_prefill（2026-12-25 用户「需要」——把 T10 调仓单接到一键预填）：页面侧只做两件事，不做「页面直接下单」的假承诺（GitHub Pages 上的浏览器调不到本机 ttskill CLI）。①调仓单卡新增第二个按钮「复制买入预填清单」，与 _trade_entry_v2_t10.py 的 PLAN 同格式（`代码 名称 整数金额`），便于与脚本/App 逐行对账；文本存 IIFE 内 `REBAL_BUY_TXT`，复用同一入口 window.rebalOrderCopy，按按钮 data-kind="buy" 选文本，**不新增全局键**（check_globals 仍 286）。②脚注新增「买入侧可预填 / 卖出侧必须手动赎回」段落，写明脚本名、授权锁 3,773 元、快照会作废、赎回款到账后再买。**脚本侧（不在 index.html）**：新增 edit_work/_trade_entry_v2_t10.py（PLAN 锁 5 笔 3,773，默认 dry-run，--open 显式）+ _audit_trade_entry_v2.py（41 项硬卡，含 AST 断言 build_input 不引用 SELL_PLAN、intent 只有 purchase）；AGENTS.md 登记「2026-12-25 T10 买入侧授权（C）」；PIPELINES 新增 P7b。**边界**：卖出侧（012920/160422/020712/016452/000912）只打印不预填——open_h5 只支持 purchase，赎回由用户在 App 手动完成；本卡仍不下单、不写执行状态、不改持仓台账。 --><!-- fw2_v1233_t10_order（2026-12-25 用户「继续」，承接 2026-12-24「T10 升实盘」后的落地提问：让四档失衡不只出提示、还能给出具体调仓单）：
+<span id="verBadge" class="ver-badge">v1245</span><!-- fw2_v1245_tg_five（2026-12-25 用户「开 P2」）：投资总纲五段重排——宪法层 / 战术参数 / 规则清单 / 变更账本 / 影响预览；新增段导航 + 参数只读摘要 + 账本镜像（thesis.json meta.changelog）+ 影响预览（本机覆盖 diff + 键→模块全表）；未改任何块内容与数值 --><!-- fw2_v1244_thesis_p1（2026-12-25 发 P1）：建仓计划 5 标量接 plan、67 条规则三态默认态接 logic.defaultState（值不变），总纲真源条加「默认态 67 条一致」交叉校验 chip --><!-- fw2_v1243_thesis_src（2026-12-25 用户「投资总纲如何优化，清晰明了、实用、便于随时调整」）：投资纲领参数真源化 P0——新增 edit_work/data/thesis.json（targets/sigThr/gates/plan）＋ _thesis_build.py 注入内嵌块 window.__THESIS_JSON__（--check 验漂移）；SIG_THR_DEF / TG_THESIS_DEF / P2_GATE_CFG / P2_DD_CFG.minDays / SIGNALS_CFG.barbell.target 改读该块（localStorage 仍优先，数值零改动）；总纲页顶部新增「参数真源」条（版本/更新时间/本机覆盖项数/导出本机参数/以真源重置本机）。未动任何阈值数值与清单金额。 --><!-- fw2_v1242_order_dt（2026-12-25 用户「交易清单需要更新到最新数据日期，所以清单要标记清楚数据日期，以免数据之后导致的信号错误」）：交易清单卡头下新增「数据日期」行（#ordDtLine）——chip 给「最新净值日 + 距今天数」（0 天绿 / 1 天琥珀 / ≥2 天红），右侧写净值日范围与逐日分布（如「12-23 为主 10 只 / 12-24 3 只」）、持仓快照时刻（state._pfAt）、清单生成时刻（渲染时浏览器时间）；净值日不是今天时给一行琥珀说明「本单按 X 及更早净值算，今天净值要等披露后重跑 refresh_all.py 才进库」；某只 holdD（持仓同步的已结算净值日）< navD（该只净值序列末点）时红字点名（＝v883 那个「净值下沉」缺陷的表征）；无净值序列的（货基/成本兜底）单独列出。参考净值列每格加 title「净值日 YYYY-MM-DD」；「复制清单」「复制买入清单」文本首行也带这行日期。barbellPerFund 的 per[] 新增 navD/holdD/pxSrc 三字段（只增不改，mv/px 计算零改动）。口径边界：只算自然日差，不判断「今天是否交易日」（交易日历不在库内，按项目规则 6 不臆断）；海外基金披露晚 T+1~T+2 属常态，只体现在「净值日分布」里，不报红。 --><!-- fw2_v1241_unify_read（2026-12-25 用户三问答复「1、授权 2、可以 3、统一读数」）：①新增全局 window.sigActRows()——把信号页「行动档 → 清单行」的构造与过滤（剔 P1/P2 穿透个股、剔三态＝关、只留 lvl=act、剔 T10 汇总行）抽成可供四桶卡调用的入口，读 window.__sigAllRows；后者在 renderSignalDash 每次渲染时刷新（原来只有加载期赋过一次，信号重算后四桶卡会读到另一批行）。②mergedOrderHtml(argRows) 支持无参调用（自动取上者），新增第 ⑥ 段「执行后落点」：pileF ＝ 动作后市值再叠加「档位级」（src='reb'）买卖，**只加 reb 不加 act**（标的级网格买入已在 mvA 里，再加会重复计入）；分母 totF ＝ tot − net，所以执行后占比加总恰为 100%。③明细表 7 列 → 8 列，在「动作后」后插入「执行后」（仍偏离标红），mvAAll 说明行后补一句「执行后＝全部做完的落点，四桶卡同源」。④四桶卡（bucketCardHtml）每档新增「执行后 X% · ±pp（仍偏离）」行，读数取自 window.rebalOrderCardHtml() 返回的 info（LAST_MERGE），信号未就绪显示「—」而不是假装达标；卡内口径段改写为「实际＝动作前 / 执行后＝清单做完 / 动作后＝中间态」。⑤复制清单文本的四档行补「→ 执行后」。⑥脚注「预填脚本快照已作废」改为「已按本单重新授权（2026-12-25 授权 D）5 笔 ¥5,319」。未动：信号判定 / 阈值 / 三态、取价链、买卖金额算法、下单边界。 --><!-- fw2_v1240_mva_note_branch（2026-12-25）：v1239 那行说明原来只写「差额是卖出所得现金」，在「零卖出 + 有网格买入」时方向相反会写反。改为方向中性措辞——「与动作前的差额 ¥X 是这一步还没落地的钱（卖出所得现金待回补，或网格买入已先计入而款/份额还没动）」，并用 Math.abs 显示金额；不加分支、不引入第二套文案。计算与清单金额零改动。 --><!-- fw2_v1239_mva_note（2026-12-25 补一句口径说明，不改任何计算）：合并清单折叠明细的「动作后」占比按动作前合计作分母（卖出所得是现金、尚未回补档内），四档加起来 <100%（实测 72.8%），容易被读成「占比算错了」。在明细表下补一行动态说明：动作后四档合计金额 + 占四档内百分比 + 差额＝卖出待回补现金 + 按清单买回后回到 100%，并注明「偏离列按同一分母算，不要拿动作后列横比」；数值全部现算（mvAAll = 各档 mvA 之和），无写死。 --><!-- fw2_v1238_merge_order（2026-12-25 用户「持仓信号 · 需要执行的动作和 T10 杠铃再平衡（四档失衡）· 调仓单需要合并成一个表格，本质上都是需要交易的清单，只是调仓原因不一样，并且杠铃配置需要结合持仓信号需要执行的动作后做再平衡」）：①一张表替代 v1237 的上下两块——新函数 mergedOrderHtml(rows) 成为 window.rebalOrderCardHtml 的唯一实现，v1237 的「上半标的级动作表」不再单独渲染（卡内 #sigActCard 只作容器）；列＝方向/档位/基金/金额/参考净值/≈份额/依据与理由，先卖段（标的级 → 四档超配减仓）后买段（标的级网格 → 四档低配补入），同一只同向合并成一行、金额相加、理由两段（①标的级/档位 ②量级与口径）。②再平衡改「结合标的级动作后重算」：先把逐只动作折成动作后市值（全出→0、减仓按「减1/4」等比例或方案里的 ¥金额、网格买入按「网格买入 ¥N/档」加回、拦截不新增买入、条件式未达价不预扣），再用它算四档占比与偏离；分母仍取动作前四档内合计（卖出所得是现金、随后补回档内，缩小分母会让占比凭空变大）。③买入侧排除「标的级要卖」与「拦截」的标的（止损的钱不买回同一只），缺口由档内其余标的按动作后市值占比承接；买入金额优先用标的级卖出所得支付、不足才动超配档（只减到够付，剩余超配留档并写明）。④明细表由 6 列扩 7 列（动作前/动作后占比对照），CSS 新增 .rk-merge 列宽 6/9/22/10/9/9/35 与 .rk-sub 7 列重分配（防止 v505d 型列错位）。⑤旧口径 rebalOrderHtml() 保留但不再渲染；「复制清单」不再重复前置 __sigOrderTxt（合并文本已含标的级段）。⑥金额与 _trade_entry_v2_t10.py 的 5 笔 ¥3,773 授权快照已不一致，脚注写明「须重新授权锁新金额」，脚本常量未改。仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1237_sig_order（2026-12-25 用户「交易清单是不是放在交易信号里比较好？放信号效率前面，点击交易信号直接显示清单」＋「新的交易清单要包含持仓信号里需要执行的信号」，选方案 A）：①撤掉 v1236 在「策略执行」里的 data-st="order" 页签与 #stp-order 面板，9 个 tab 复原（清单只留一处，不再双份维护）；②「交易信号」内层新增第一颗 data-sigtab="order"「交易清单」并设为默认落点（_sigTab='order'；fw2_sig_tab_v1 只写不读，故每次进来都先看清单，不记忆上次）；③清单页上半＝持仓信号「行动」档逐只动作表（信号代码＋中文名／基金／行动方案／数据日，排除 T10 汇总行），下半＝原 T10 四档再平衡调仓单（rebalOrderHtml 本体未改）【已由 v1238 合并为一张表】；④同码冲突（标的级要卖、再平衡要买）只提示红字、不改金额，保住与 _trade_entry_v2_t10.py 的逐行对账；⑤「复制清单」文本合并两块。仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1236_order_module（2026-12-25 用户「交易清单单独设置模块，放在杠铃资产配置前面」）：T10 四档再平衡调仓单从「杠铃资产配置」里的一张卡，升为「策略执行」的独立子页签。①#stratTabs 在「杠铃资产配置」前插入 data-st="order"「交易清单」按钮（默认 active 仍在 alloc，首屏不变）；②新增 #stp-order 面板（排在 stp-alloc 之前）；③__stratActiveTab 白名单加 order、__stratPaneRender 加 order 分支（未就绪 400ms 重试，同 dd/v11）、switchStratTab 的重绘名单加 order；④stratHeadInfo 加 order 分支（状态头显示「交易清单 · T10 四档再平衡」+ 偏离带/四档目标/四档内合计）；⑤renderStratAlloc 拼装去掉 rebalOrderHtml()。清单本体、调仓理由列、两个复制按钮、口径脚注一律未改，只换渲染位置；仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1235_rebal_why（2026-12-25 用户「清单内加上卖出，买入理由」）：调仓单表第 7 列由「说明」改为「调仓理由」，两行——第一行＝该档为什么动（结构占比 vs 目标 → 偏离 pp ＋ 该档本次需调金额，收缩时隐去金额），第二行＝为什么动这一只（档内当前市值占比 ＋ 本次金额占它自身市值的百分比，卖出另给「卖后余 %」；新开仓档给配置权 w）。数据全部取自 barbellPerFund 的 mv/qty/px 与目标权重现算，未写死数字；CSS 仅对第 7 列解除 nowrap+省略号并给 why-k 灰字，列宽 7/10/27/11/10/10/25（原 7/11/28/12/11/11/20），min-width 620→700。「复制清单」文本每行追加「｜理由」；「复制买入预填清单」保持「代码 名称 整数金额」纯净格式不变（脚本逐行对账依赖它）。未动：算法（偏离门槛 slotBand、档内市值占比分摊、两侧等比收缩）、金额口径、买卖合计、取价链、下单边界。 --><!-- fw2_v1234_t10_prefill（2026-12-25 用户「需要」——把 T10 调仓单接到一键预填）：页面侧只做两件事，不做「页面直接下单」的假承诺（GitHub Pages 上的浏览器调不到本机 ttskill CLI）。①调仓单卡新增第二个按钮「复制买入预填清单」，与 _trade_entry_v2_t10.py 的 PLAN 同格式（`代码 名称 整数金额`），便于与脚本/App 逐行对账；文本存 IIFE 内 `REBAL_BUY_TXT`，复用同一入口 window.rebalOrderCopy，按按钮 data-kind="buy" 选文本，**不新增全局键**（check_globals 仍 286）。②脚注新增「买入侧可预填 / 卖出侧必须手动赎回」段落，写明脚本名、授权锁 3,773 元、快照会作废、赎回款到账后再买。**脚本侧（不在 index.html）**：新增 edit_work/_trade_entry_v2_t10.py（PLAN 锁 5 笔 3,773，默认 dry-run，--open 显式）+ _audit_trade_entry_v2.py（41 项硬卡，含 AST 断言 build_input 不引用 SELL_PLAN、intent 只有 purchase）；AGENTS.md 登记「2026-12-25 T10 买入侧授权（C）」；PIPELINES 新增 P7b。**边界**：卖出侧（012920/160422/020712/016452/000912）只打印不预填——open_h5 只支持 purchase，赎回由用户在 App 手动完成；本卡仍不下单、不写执行状态、不改持仓台账。 --><!-- fw2_v1233_t10_order（2026-12-25 用户「继续」，承接 2026-12-24「T10 升实盘」后的落地提问：让四档失衡不只出提示、还能给出具体调仓单）：
 ①单源：把 barbellActual 内部的逐只取价/汇总抽成 `barbellPerFund()`（per[] 逐只 code/name/pile/w/mv/px/qty + pileMv + tot + cfg），barbellActual 改为调用它并保持返回结构与取价链逐位不变（preclose→price→fund-daily nav→cost）；任何要逐只金额的地方只从这里取，禁止再写第二套。
 ②新卡：策略执行·杠铃资产配置「四桶目标 vs 实际」之后新增「T10 杠铃再平衡（四档失衡）· 调仓单」（rebalOrderHtml），门槛与 T10 完全一致（|结构占比−目标| ≥ 纲领 slotBand，默认 5pp），不另设阈值：
    - 卖出＝超配档按档内各只市值占比分摊；买入＝低配档按该档现有市值占比分摊，该档零持仓时按配置权重（w）新开仓；
@@ -4321,7 +4321,7 @@ window.HS_name = function (code) {
   };
 
   /* ==== THESIS_JSON_BEGIN（edit_work/data/thesis.json 生成，勿手改；改值请改 JSON → py _thesis_build.py） ==== */
-window.__THESIS_JSON__ = {"meta":{"name":"投资纲领 · 参数真源","schemaVersion":"1.1.0","version":"v1.1","updatedAt":"2026-12-25","updatedBy":"p1@v1244","source":"edit_work/data/thesis.json","howToChange":"改本文件 → 跑 py _thesis_build.py → 发布。页面里改只写本机 localStorage（临时），导出后用本文件覆盖即成为正式口径。改 rules 注册表的 def/modeled/dir 时须同步改 logic.defaultState，否则页面以本文件为准、真源条会显示「默认态 N 条不一致」。","precedence":"localStorage(fw2_sig_thr / fw2_tg_thesis) > 本文件 > index.html 出厂兜底","wired":["targets.tgtAnn/ddBudget/volCap/rf → TG_THESIS_DEF（总纲四键）","targets.slots → SIGNALS_CFG.barbell.target（四档 40/35/10/15）","sigThr.* → SIG_THR_DEF（信号阈值卡 23 键出厂默认）","gates.stressPct/stressCap/ddFreeze/ddReview → P2_GATE_CFG（组合风险闸门）","gates.ddMinDays → P2_DD_CFG.minDays（回撤样本天数）","plan.totalTarget/firstInvest/monthlyNominal/start/buildEnd → STRATEGY_SNAP（建仓计划快照）","logic.defaultState → logicDefaultState()（67 条规则三态出厂默认，新增规则未登记则回落到注册表 def 推导）","logic.defaultOn → LOGIC_DEFAULT_ON（T2b/T17 在旧基线缺键时的默认生效）"],"notWired":["plan.dripPeriods / plan.baseRatio 只是登记（回测页 dripAmt、底仓 20%/12 期另有落点）","单只上限 gates.singleCap 只是兜底，实际取 SIGNALS_CFG.singleCap（⑧-A 可改）","STRATEGY_SNAP.assets（逐标的 b/h/a/t/s 动作）仍是页面内嵌，未进真源"]},"targets":{"tgtAnn":10,"ddBudget":20,"volCap":20,"rf":1.59,"slots":{"base":40,"off":35,"bond":10,"hedge":15}},"sigThr":{"tpStep":10,"tpPeakArm":20,"tpPeakDD":8,"slHard":-10,"addDD1":-20,"addDD2":-30,"valHigh":80,"valLow":30,"cap":100000,"band":25,"gridStep":3,"gridAmt":500,"gridFund":10000,"gridExt":0,"addAmt":20,"postSellLo":10,"postSellWin":90,"slotBand":5,"v11Pct":5,"bkExitN":2,"baseRatio":20,"investMode":"base","bkExitAct":"freeze"},"gates":{"singleCap":20,"stressPct":44.6,"stressCap":20,"ddFreeze":15,"ddReview":20,"ddMinDays":20},"plan":{"totalTarget":50000,"firstInvest":3938,"monthlyNominal":4169,"start":"2026-09-30","buildEnd":"2027-08-31","dripPeriods":12,"baseRatio":20},"logic":{"defaultOn":{"T2b":1,"T17":1},"defaultState":{"T1":"on","T2":"off","T2b":"on","T17":"on","T3":"obs","T4":"on","T5":"obs","T7":"on","T8":"off","T9":"obs","T10":"off","T12":"obs","T13":"on","T14":"obs","T15":"obs","T16":"off","XOV":"off","P1":"obs","P2":"off","P3":"obs","P4":"obs","P5":"on","P6":"obs","W1":"obs","W2":"on","W3":"off","W5":"obs","W6":"obs","W7":"obs","W8":"obs","W9":"obs","S1":"obs","S2":"on","S3":"obs","S4":"off","S5":"obs","S6":"obs","S7":"obs","S-TREND":"off","V1":"off","V2":"obs","V11":"on","R1":"on","R2":"off","R3":"on","R4":"off","R5":"off","R6":"on","R7":"on","R8":"off","R9":"off","R10":"obs","R11":"obs","M1":"off","M2":"off","M3":"off","M4":"off","M5":"off","M6":"off","RB":"on","BW":"on","BT1":"on","BT2":"on","BT3":"on","BT4":"on","BT5":"on","BT6":"on"}}};
+window.__THESIS_JSON__ = {"meta":{"name":"投资纲领 · 参数真源","schemaVersion":"1.1.0","version":"v1.1","updatedAt":"2026-12-25","updatedBy":"p2@v1245","source":"edit_work/data/thesis.json","howToChange":"改本文件 → 跑 py _thesis_build.py → 发布。页面里改只写本机 localStorage（临时），导出后用本文件覆盖即成为正式口径。改 rules 注册表的 def/modeled/dir 时须同步改 logic.defaultState，否则页面以本文件为准、真源条会显示「默认态 N 条不一致」。","precedence":"localStorage(fw2_sig_thr / fw2_tg_thesis) > 本文件 > index.html 出厂兜底","wired":["targets.tgtAnn/ddBudget/volCap/rf → TG_THESIS_DEF（总纲四键）","targets.slots → SIGNALS_CFG.barbell.target（四档 40/35/10/15）","sigThr.* → SIG_THR_DEF（信号阈值卡 23 键出厂默认）","gates.stressPct/stressCap/ddFreeze/ddReview → P2_GATE_CFG（组合风险闸门）","gates.ddMinDays → P2_DD_CFG.minDays（回撤样本天数）","plan.totalTarget/firstInvest/monthlyNominal/start/buildEnd → STRATEGY_SNAP（建仓计划快照）","logic.defaultState → logicDefaultState()（67 条规则三态出厂默认，新增规则未登记则回落到注册表 def 推导）","logic.defaultOn → LOGIC_DEFAULT_ON（T2b/T17 在旧基线缺键时的默认生效）"],"notWired":["plan.dripPeriods / plan.baseRatio 只是登记（回测页 dripAmt、底仓 20%/12 期另有落点）","单只上限 gates.singleCap 只是兜底，实际取 SIGNALS_CFG.singleCap（⑧-A 可改）","STRATEGY_SNAP.assets（逐标的 b/h/a/t/s 动作）仍是页面内嵌，未进真源"],"changelog":[{"date":"2026-11-26","ver":"v1076 / v1157","what":"sigThr.investMode（投入方式）","change":"月投 → 一次性（实盘）","why":"用户拍板「不月投·实盘一次性」","scope":"定投节奏卡、交易清单、回测 investMode"},{"date":"2026-11-2x","ver":"v1189","what":"plan.baseRatio / plan.dripPeriods（底仓比例 / 定投期数）","change":"→ 底仓 20% / 12 期","why":"用户拍板（回溯补录）","scope":"建仓计划、定投表、回测首笔方案"},{"date":"2026-12-22","ver":"v1230","what":"回测「每期定投总额」= dripAmt","change":"新增参数","why":"用户拍板「只加回测」","scope":"仅回测页；实盘纲领定投计划不动"},{"date":"2026-12-24","ver":"v1231","what":"sigThr.slHard（T4 硬止损，与 R6 止损同一执行）","change":"−8% → −10%","why":"用户「T4 硬止损改成 −10%」","scope":"出厂三处同步 + 012920 的 D8 判定线 + STRATEGY_SNAP 与逐只文案 + 一次性迁移"},{"date":"2026-12-24","ver":"v1232","what":"T10 杠铃失衡（杠铃再平衡）三态","change":"观察 → 实盘生效","why":"用户拍板（迁移 + 发布）","scope":"交易清单出现四档再平衡腿；四桶卡「当前 → 执行后」"},{"date":"2026-12-24","ver":"v1233","what":"sigThr.slotBand（四档带宽）","change":"统一 5pp（与 T10 同源）","why":"用户「统一读数」","scope":"T10 / 四桶卡 / 交易清单同源，不再各算一套"},{"date":"2026-12-25","ver":"v1243","what":"建立 edit_work/data/thesis.json 参数真源（targets / sigThr / gates / plan）","change":"数值全部不变（纯换血）","why":"用户「按 P0 + 文档拆分 先开工」","scope":"页面 5 处默认值改读真源；总纲顶部新增真源条；本机 localStorage 仍优先"},{"date":"2026-12-25","ver":"v1244","what":"plan 五标量接线 STRATEGY_SNAP；新增 logic.defaultState（67 条出厂三态）/ logic.defaultOn","change":"全部不变：50000 / 3938 / 4169 / 2026-09-30 / 2027-08-31；22 开 / 24 观察 / 21 关","why":"用户「开工」","scope":"策略执行页建仓进度同源；新增「默认态 67 条一致」chip"},{"date":"2026-12-25","ver":"v1245","what":"总纲五段重排（宪法层 / 战术参数 / 规则清单 / 变更账本 / 影响预览）+ 新增 meta.changelog","change":"只调组织与新增两张只读卡，数值全部不变","why":"用户「开 P2」","scope":"仅投资总纲页：段导航、参数只读摘要、账本镜像、影响预览（本机覆盖 diff + 键→模块全表）"}]},"targets":{"tgtAnn":10,"ddBudget":20,"volCap":20,"rf":1.59,"slots":{"base":40,"off":35,"bond":10,"hedge":15}},"sigThr":{"tpStep":10,"tpPeakArm":20,"tpPeakDD":8,"slHard":-10,"addDD1":-20,"addDD2":-30,"valHigh":80,"valLow":30,"cap":100000,"band":25,"gridStep":3,"gridAmt":500,"gridFund":10000,"gridExt":0,"addAmt":20,"postSellLo":10,"postSellWin":90,"slotBand":5,"v11Pct":5,"bkExitN":2,"baseRatio":20,"investMode":"base","bkExitAct":"freeze"},"gates":{"singleCap":20,"stressPct":44.6,"stressCap":20,"ddFreeze":15,"ddReview":20,"ddMinDays":20},"plan":{"totalTarget":50000,"firstInvest":3938,"monthlyNominal":4169,"start":"2026-09-30","buildEnd":"2027-08-31","dripPeriods":12,"baseRatio":20},"logic":{"defaultOn":{"T2b":1,"T17":1},"defaultState":{"T1":"on","T2":"off","T2b":"on","T17":"on","T3":"obs","T4":"on","T5":"obs","T7":"on","T8":"off","T9":"obs","T10":"off","T12":"obs","T13":"on","T14":"obs","T15":"obs","T16":"off","XOV":"off","P1":"obs","P2":"off","P3":"obs","P4":"obs","P5":"on","P6":"obs","W1":"obs","W2":"on","W3":"off","W5":"obs","W6":"obs","W7":"obs","W8":"obs","W9":"obs","S1":"obs","S2":"on","S3":"obs","S4":"off","S5":"obs","S6":"obs","S7":"obs","S-TREND":"off","V1":"off","V2":"obs","V11":"on","R1":"on","R2":"off","R3":"on","R4":"off","R5":"off","R6":"on","R7":"on","R8":"off","R9":"off","R10":"obs","R11":"obs","M1":"off","M2":"off","M3":"off","M4":"off","M5":"off","M6":"off","RB":"on","BW":"on","BT1":"on","BT2":"on","BT3":"on","BT4":"on","BT5":"on","BT6":"on"}}};
 /* ==== THESIS_JSON_END ==== */
 
   /* ==========================================================
@@ -26294,6 +26294,158 @@ function logicRowHtml(r, d) {
     return out;
   }
 
+
+  /* ==========================================================
+   * fw2_v1245_tg_five（2026-12-25 用户「开 P2」）：投资总纲五段重排
+   *   ① 宪法层（目标与红线，少改）② 战术参数层（常改，只读摘要 + 跳转）
+   *   ③ 规则清单（61 条按层）④ 变更账本（thesis.json → meta.changelog）
+   *   ⑤ 影响预览（本机覆盖 vs 真源 + 键 → 受影响模块）
+   * 只动组织方式与新增两张只读卡：不改任何块内容、不改阈值、不动三态存档。
+   * ========================================================== */
+  var TG_SECS = [
+    [1, '宪法层', '目标与红线 · 少改'],
+    [2, '战术参数', '随时可调 · 改真源'],
+    [3, '规则清单', '61 条 + 6 条准入'],
+    [4, '变更账本', '只追加'],
+    [5, '影响预览', '改一键动哪里']
+  ];
+  function tgSecNavHtml() {
+    var btns = TG_SECS.map(function (x, i) {
+      var first = (i === 0);
+      return '<button type="button" onclick="try{document.getElementById(\'tgSec' + x[0] + '\').scrollIntoView({behavior:\'smooth\',block:\'start\'});}catch(e){}return false"'
+        + ' style="cursor:pointer;font-size:11.5px;padding:4px 10px;border-radius:999px;border:1px solid ' + (first ? '#18181B' : '#D0D5DD') + ';'
+        + 'background:' + (first ? '#18181B' : '#fff') + ';color:' + (first ? '#fff' : '#3F3F46') + '">'
+        + '<b style="font-weight:700">' + x[0] + '</b> ' + x[1] + '</button>';
+    }).join('');
+    return '<div id="tgSecNav" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 2px 0;padding:2px 0 6px">'
+      + btns
+      + '<span style="font-size:10.5px;color:#A1A1AA;margin-left:2px">五段 · 点段号跳转（内容与数值未变）</span></div>';
+  }
+  function tgSecHeadHtml(n, title, sub, right) {
+    return '<div id="tgSec' + n + '" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:18px 0 8px;padding-top:8px;border-top:1px solid #E8E6DF">'
+      + '<span style="width:20px;height:20px;border-radius:6px;background:#18181B;color:#fff;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center">' + n + '</span>'
+      + '<b style="font-size:14px;color:#18181B">' + tgSrcEsc(title) + '</b>'
+      + (sub ? '<span style="font-size:11px;color:#71717A">' + tgSrcEsc(sub) + '</span>' : '')
+      + (right ? '<span style="margin-left:auto;font-size:10.5px;color:#A1A1AA">' + tgSrcEsc(right) + '</span>' : '')
+      + '</div>';
+  }
+  /* ② 战术参数摘要：只读回显真源当前值 + 三个跨模块跳转（编辑仍在各自入口，避免两套控件串值） */
+  function tgParamSummaryHtml() {
+    var TH = window.__THESIS_JSON__ || {};
+    var t = TH.targets || {}, g = TH.gates || {}, p = TH.plan || {}, S = window.STRATEGY_SNAP || {};
+    var th = (typeof window.sigThr === 'function') ? (window.sigThr() || TH.sigThr || {}) : (TH.sigThr || {});
+    var J = (TH.logic || {}).defaultState || {};
+    var cnt = { on: 0, obs: 0, off: 0 };
+    Object.keys(J).forEach(function (k) { if (cnt[J[k]] != null) cnt[J[k]]++; });
+    var money = function (v) { v = Number(v); return isFinite(v) ? ('¥' + v.toLocaleString('zh-CN')) : '—'; };
+    var pct = function (v) { return (v == null || v === '') ? '—' : (String(v).replace(/^-/, '\u2212') + '%'); };
+    var rows = [
+      ['目标与红线', '年化 <b>' + pct(t.tgtAnn) + '</b> · 回撤预算 <b>' + pct(t.ddBudget) + '</b> · 波动上限 <b>' + pct(t.volCap) + '</b> · 无风险利率 <b>' + ((t.rf == null) ? '—' : (t.rf + '%')) + '</b>'
+        + '　<span style="color:#71717A">波动率先到线时，减风险优先于保收益</span>'],
+      ['四档结构', '底仓 <b>' + pct((t.slots || {}).base) + '</b> · 进攻 <b>' + pct((t.slots || {}).off) + '</b> · 安全垫 <b>' + pct((t.slots || {}).bond) + '</b> · 对冲 <b>' + pct((t.slots || {}).hedge) + '</b>'
+        + '　<span style="color:#71717A">再平衡带 ±' + pct(th.slotBand) + '（T10 杠铃失衡口径）</span>'],
+      ['计划数', '总目标 <b>' + money(S.totalTarget) + '</b> · 首笔 <b>' + money(S.firstInvest) + '</b> · 月额定投 <b>' + money(S.monthlyNominal) + '</b> · '
+        + '<b>' + (S.start || '—') + ' → ' + (S.buildEnd || '—') + '</b>'],
+      ['关键阈值', 'T4 硬止损 <b>' + pct(th.slHard) + '</b>（与 R6 止损同一执行） · T1 阶梯止盈 <b>每 +' + pct(th.tpStep) + ' 减一档</b> · T2 峰值回撤止盈 <b>' + pct(th.tpPeakDD) + '</b>'
+        + ' · T7 回撤补仓 <b>' + pct(th.addDD1) + ' / ' + pct(th.addDD2) + '</b> · 单只上限 <b>' + pct(g.singleCap) + '</b>'],
+      ['规则默认态', '已登记 <b>' + Object.keys(J).length + ' 条</b>（开 <b>' + cnt.on + '</b> / 观察 <b>' + cnt.obs + '</b> / 关 <b>' + cnt.off + '</b>）'
+        + '　<span style="color:#71717A">只影响「新设备 / 清空存档」时的初始三态；当前三态以规则清单为准</span>']
+    ];
+    var body = rows.map(function (r) {
+      return '<div style="display:flex;gap:10px;align-items:flex-start;padding:4px 0;border-top:1px dashed #F0EFEA">'
+        + '<span style="flex:0 0 82px;font-size:11.5px;font-weight:700;color:#3F3F46">' + r[0] + '</span>'
+        + '<span style="flex:1 1 260px;font-size:11.5px;color:#3F3F46;line-height:1.9">' + r[1] + '</span></div>';
+    }).join('');
+    var btn = function (label, js, primary) {
+      return '<button type="button" onclick="' + js + 'return false" style="cursor:pointer;font-size:11.5px;padding:4px 10px;border-radius:7px;border:1px solid '
+        + (primary ? '#18181B' : '#D0D5DD') + ';background:' + (primary ? '#18181B' : '#fff') + ';color:' + (primary ? '#fff' : '#3F3F46') + '">' + label + '</button>';
+    };
+    return '<div id="tgParamSum" style="background:#fff;border:1px solid #E8E6DF;border-radius:10px;padding:10px 13px 11px;margin-bottom:10px">'
+      + '<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:4px">'
+      + '<b style="font-size:12.5px;color:#18181B">战术参数 · 当前生效值（只读）</b>'
+      + '<span style="font-size:10.5px;color:#71717A">改法：改 <code>edit_work/data/thesis.json</code> → <code>py _thesis_build.py</code> → 发布；页面里改只写本机</span></div>'
+      + body
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'
+      + btn('去改信号阈值 →', "try{logicGo('sigthr');}catch(e){}", true)
+      + btn('回测参数（实验）→', "try{window.btCfgGo('plan');}catch(e){}", false)
+      + btn('交易清单 →', "try{showView('signal');}catch(e){}", false)
+      + '</div></div>';
+  }
+  /* ④ 变更账本：读 thesis.json → meta.changelog（只追加，页面只读） */
+  function tgLedgerHtml() {
+    var TH = window.__THESIS_JSON__ || {};
+    var rows = (TH.meta || {}).changelog;
+    if (!rows || !rows.length) {
+      return '<div style="background:#fff;border:1px solid #E8E6DF;border-radius:10px;padding:10px 13px;font-size:11.5px;color:#A1A1AA">真源未登记 <code>meta.changelog</code>——加一条即可在这里显示（同时同步 charier 账本）。</div>';
+    }
+    var th = '<tr style="background:#FAFAF8;color:#52525B">'
+      + ['日期', '版本', '改了什么', '旧值 → 新值', '依据 / 谁拍板', '影响面'].map(function (h) {
+        return '<th style="text-align:left;font-weight:700;font-size:11px;padding:5px 8px;border:1px solid #E8E6DF;white-space:nowrap">' + h + '</th>';
+      }).join('') + '</tr>';
+    var tb = rows.map(function (r) {
+      var tds = [r.date, r.ver, r.what, r.change, r.why, r.scope].map(function (v, i) {
+        var cell = (i === 3) ? String(v == null ? '' : v).replace(/(^|[^0-9A-Za-z])-(?=\d)/g, '$1\u2212') : String(v == null ? '' : v);
+        return '<td style="font-size:11px;padding:5px 8px;border:1px solid #E8E6DF;color:#3F3F46;line-height:1.7' + (i < 2 ? ';white-space:nowrap' : '') + '">' + tgSrcEsc(cell) + '</td>';
+      }).join('');
+      return '<tr>' + tds + '</tr>';
+    }).join('');
+    return '<div style="background:#fff;border:1px solid #E8E6DF;border-radius:10px;padding:0;margin-bottom:10px;overflow-x:auto">'
+      + '<table style="width:100%;min-width:900px;border-collapse:collapse;border:1px solid #E8E6DF">' + th + tb + '</table></div>'
+      + '<div style="font-size:10.5px;color:#71717A;margin:-4px 2px 0">口径真源：<code>docs/CHARTER_CHANGELOG.md</code>（本表是它的页面只读镜像；两边不一致以文档为准，改文档后同步 <code>meta.changelog</code>）。</div>';
+  }
+  /* ⑤ 影响预览：本机覆盖（待生效）优先，其次给「键 → 受影响模块」全表 */
+  function tgImpactHtml() {
+    var TH = window.__THESIS_JSON__ || {};
+    var MAP = {
+      targets: { tgtAnn: '总纲核心思想磁贴、Calmar 达标线', ddBudget: '回撤预算线、P2-9 组合风险闸门、复盘结论', volCap: '波动上限、信号页止盈-波动匹配', rf: 'ERP 与相对价值派生', slots: 'T10 杠铃失衡四档目标、策略执行四桶卡' },
+      sigThr: { tpStep: 'T1 阶梯止盈', tpPeakArm: 'T2 峰值回撤止盈', tpPeakDD: 'T2 峰值回撤止盈', slHard: 'T4 硬止损 / R6 止损（同一执行）', addDD1: 'T7 回撤补仓', addDD2: 'T7 回撤补仓', addAmt: 'T7 补仓额 = 目标额 × 该比例', valHigh: 'T3 估值止盈', valLow: 'T8 估值加仓', cap: 'T9 CAP 超限（已下线封顶，仅提示）', band: 'R7 再平衡 / 减配单只带（不是四档带）', slotBand: 'T10 杠铃失衡四档带、四桶卡偏离', gridStep: 'T13 网格跟踪（网格买入）/ R3 网格', gridAmt: 'T13 网格跟踪单格金额', gridFund: 'T13 网格预算', gridExt: 'T13 已用金额起算', postSellLo: 'T16 卖出后破位减半', postSellWin: 'T16 卖出后破位减半', bkExitN: 'R9 峰值刹车确认天数', bkExitAct: 'R9 破位后动作（只冻 / 清仓）', v11Pct: 'V11 赔率狙击池预算占比', baseRatio: '底仓比例', investMode: '投入方式（一次性 / 定投）' },
+      gates: { singleCap: 'P2-9 单只上限买入冻结、T17 单只超配削峰', stressPct: 'P2-10 压力测试跌幅', stressCap: 'P2-10 压力后单只上限', ddFreeze: 'P2-9 组合回撤冻结买入', ddReview: 'P2-9 回撤减仓评估', ddMinDays: '回撤统计样本天数' },
+      plan: { totalTarget: '策略执行建仓进度、月额定投分摊', firstInvest: '首笔金额', monthlyNominal: '每月额定投', start: '建仓起算日', buildEnd: '建仓完成日', dripPeriods: '（未接线）底仓 20% / 12 期另有落点', baseRatio: '（未接线）底仓比例另有落点' },
+      logic: { defaultState: '67 条规则的出厂三态（新设备 / 清空存档时的初值）', defaultOn: 'T2b 条件化峰值回撤止盈 / T17 单只超配削峰的兜底生效' }
+    };
+    var diff = tgSrcDiff(), nD = diff.length;
+    var head = '<div style="background:' + (nD ? '#FFF4E5' : '#ECFDF3') + ';border:1px solid ' + (nD ? '#F0DDB4' : '#CDEBD9') + ';border-radius:10px;padding:9px 12px;margin-bottom:8px;font-size:11.5px;color:' + (nD ? '#7A4B07' : '#067647') + ';line-height:1.8">'
+      + (nD ? ('<b>有 ' + nD + ' 项本机覆盖待生效</b>（本机值正在压真源）：下面列出每项会影响哪里。要成为正式口径：点「导出本机参数」→ 覆盖 thesis.json → 重跑构建；想回到真源：点「以真源重置本机」。')
+            : '<b>当前无待生效的本机改动</b>（本机与真源一致）。下面是「改一个键会动到哪」的对照表——改之前先看它，避免改一个数惊动半个工作台。')
+      + '</div>';
+    var list = '';
+    if (nD) {
+      list = diff.map(function (x) {
+        var sec = (x.store === 'fw2_tg_thesis') ? 'targets' : 'sigThr';
+        var where = ((MAP[sec] || {})[x.key]) || '（未登记影响面）';
+        return '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:baseline;padding:4px 0;border-top:1px dashed #F0EFEA">'
+          + '<b style="flex:0 0 96px;font-size:11.5px;color:#B45309">' + tgSrcEsc(x.key) + '</b>'
+          + '<span style="font-size:11.5px;color:#3F3F46">本机 <b>' + tgSrcEsc(String(x.mine)) + '</b> vs 真源 ' + tgSrcEsc(String(x.file)) + '</span>'
+          + '<span style="font-size:11px;color:#71717A">→ ' + tgSrcEsc(where) + '</span></div>';
+      }).join('');
+    }
+    var groups = [['targets', '目标 targets'], ['sigThr', '阈值 sigThr'], ['gates', '闸门 gates'], ['plan', '计划 plan'], ['logic', '默认态 logic']];
+    var trs = '';
+    var cellS = 'border:1px solid #E8E6DF;padding:4px 8px;font-size:10.5px;';
+    groups.forEach(function (gp) {
+      var sec = gp[0], mp = MAP[sec] || {}, keys = Object.keys(TH[sec] || {});
+      trs += '<tr><td colspan="3" style="' + cellS + 'background:#FAFAF8;font-weight:700;color:#52525B">' + tgSrcEsc(gp[1]) + ' · ' + keys.length + ' 键</td></tr>';
+      keys.forEach(function (k) {
+        var v = TH[sec][k];
+        var val = (v && typeof v === 'object') ? (function () { var js = JSON.stringify(v); return js.length > 56 ? (js.slice(0, 56) + '…（共 ' + Object.keys(v).length + ' 键）') : js; })() : String(v);
+        trs += '<tr>'
+          + '<td style="' + cellS + 'font-weight:700;color:#18181B;white-space:nowrap">' + tgSrcEsc(k) + '</td>'
+          + '<td style="' + cellS + 'color:#3F3F46;word-break:break-all">' + tgSrcEsc(val) + '</td>'
+          + '<td style="' + cellS + 'color:#3F3F46;line-height:1.7">' + tgSrcEsc(mp[k] || '—') + '</td></tr>';
+      });
+    });
+    var table = '<details style="background:#fff;border:1px solid #E8E6DF;border-radius:10px;padding:8px 12px">'
+      + '<summary style="cursor:pointer;font-size:11.5px;color:#18181B;font-weight:700">键 → 影响哪里（展开全表 · 5+23+6+7+2 键）</summary>'
+      + '<table style="width:100%;table-layout:fixed;border-collapse:collapse;border:1px solid #E8E6DF;margin-top:8px">'
+      + '<colgroup><col style="width:158px"><col style="width:196px"><col></colgroup>'
+      + '<tr style="background:#FAFAF8">'
+      + '<th style="' + cellS + 'text-align:left;font-weight:700;color:#52525B">键</th>'
+      + '<th style="' + cellS + 'text-align:left;font-weight:700;color:#52525B">当前值</th>'
+      + '<th style="' + cellS + 'text-align:left;font-weight:700;color:#52525B">改它会动到</th></tr>'
+      + trs + '</table></details>';
+    return head + (list ? ('<div style="background:#fff;border:1px solid #E8E6DF;border-radius:10px;padding:6px 13px 8px;margin-bottom:8px">' + list + '</div>') : '') + table;
+  }
+
   /* fw2_v1244_thesis_p1：规则默认态交叉校验（thesis.json logic.defaultState vs 注册表 def/modeled/dir 推导） */
   function tgSrcLogicStat() {
     var TH = window.__THESIS_JSON__ || null;
@@ -26577,9 +26729,20 @@ function logicRowHtml(r, d) {
     var _btRuleCard = (_btRuleTab && typeof btRuleCardHtml === 'function') ? btRuleCardHtml(_cnCfg || btCfg('plan'), _cnCfg ? { cn: true } : null) : '';
     /* v1066 fw2_v1066_sigthr_view：阈值卡改成总纲内「独立入口 + 独立子视图」，不再挂在页尾；
        sigthr 模式下只渲染阈值卡（八层导航仍在，随时可切回任一层），普通层不再重复出现这张卡。 */
-    host.innerHTML = tgSrcBarHtml() + a + logicStrategySystemHtml() + logicMechHtml() + b + (_sigMode
-      ? (typeof window.sigThrCardHtml === 'function' ? window.sigThrCardHtml(true) : '')
-      : (c + _btRuleCard + (_showMeta ? dhtml : '') + evi + poolHost + tgDiscHtml() + (_showMeta ? note : '')));
+    /* fw2_v1245_tg_five：五段重排（内容与数值不变，只调整组织与新增两张只读卡） */
+    var _sigCard = (_sigMode && typeof window.sigThrCardHtml === 'function') ? window.sigThrCardHtml(true) : '';
+    host.innerHTML = tgSrcBarHtml() + tgSecNavHtml()
+      + tgSecHeadHtml(1, '宪法层 · 目标与红线', '少改：要改先拍板（CHARTER §1）', '年化 10% / 回撤 ≤20% / 波动 ≤20%')
+      + a + logicStrategySystemHtml()
+      + tgSecHeadHtml(2, '战术参数层 · 随时可调', '常改：改真源 → 构建 → 发布（CHARTER §4）', '43 键 + 67 条默认态')
+      + tgParamSummaryHtml() + _sigCard
+      + tgSecHeadHtml(3, '规则清单 · 61 条按层', '61 条规则 + 6 条准入验证，点一行看一行', '三态：开 / 观察 / 关')
+      + logicMechHtml() + b
+      + (_sigMode ? '' : (c + _btRuleCard + (_showMeta ? dhtml : '') + evi + poolHost + tgDiscHtml() + (_showMeta ? note : '')))
+      + tgSecHeadHtml(4, '变更账本 · 改过什么', '只追加：日期 / 版本 / 旧值 → 新值 / 谁拍板', '镜像 CHARTER_CHANGELOG')
+      + tgLedgerHtml()
+      + tgSecHeadHtml(5, '影响预览 · 改一个键动哪里', '本机待生效改动优先，其次键 → 受影响模块', '')
+      + tgImpactHtml();
     tgSrcBind();
     /* v1056：btCfgHost 已随参数页迁到策略执行，总纲不再渲染参数 */
   }
