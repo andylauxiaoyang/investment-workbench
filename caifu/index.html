@@ -1170,7 +1170,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 /* fw2_v1233_t10_order：T10 四档调仓单（只读清单）表。刻意用独立 .rk-tbl，不共用 .bk-tbl 的 nth-child 固定列宽，
    否则 7 列会被 5 列宽度规则挤串（v505d/v872 列错位事故同型）。 */
 .bucket-bk .rk-wrap { overflow-x:auto; }
-.bucket-bk .rk-tbl { width:100%; min-width:620px; border-collapse:collapse; font-size:11px; margin-top:2px; table-layout:fixed; }
+.bucket-bk .rk-tbl { width:100%; min-width:700px; border-collapse:collapse; font-size:11px; margin-top:2px; table-layout:fixed; }
 .bucket-bk .rk-tbl th, .bucket-bk .rk-tbl td { padding:5px 4px; border-bottom:1px solid var(--line,#EAECF0); text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
 .bucket-bk .rk-tbl th { color:var(--muted,#667085); font-weight:600; }
 .bucket-bk .rk-tbl th:nth-child(1), .bucket-bk .rk-tbl td:nth-child(1),
@@ -1178,12 +1178,16 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .bucket-bk .rk-tbl th:nth-child(3), .bucket-bk .rk-tbl td:nth-child(3),
 .bucket-bk .rk-tbl th:nth-child(7), .bucket-bk .rk-tbl td:nth-child(7) { text-align:left; }
 .bucket-bk .rk-tbl th:nth-child(1) { width:7%; }
-.bucket-bk .rk-tbl th:nth-child(2) { width:11%; }
-.bucket-bk .rk-tbl th:nth-child(3) { width:28%; }
-.bucket-bk .rk-tbl th:nth-child(4) { width:12%; }
-.bucket-bk .rk-tbl th:nth-child(5) { width:11%; }
-.bucket-bk .rk-tbl th:nth-child(6) { width:11%; }
-.bucket-bk .rk-tbl th:nth-child(7) { width:20%; }
+.bucket-bk .rk-tbl th:nth-child(2) { width:10%; }
+.bucket-bk .rk-tbl th:nth-child(3) { width:27%; }
+.bucket-bk .rk-tbl th:nth-child(4) { width:11%; }
+.bucket-bk .rk-tbl th:nth-child(5) { width:10%; }
+.bucket-bk .rk-tbl th:nth-child(6) { width:10%; }
+.bucket-bk .rk-tbl th:nth-child(7) { width:25%; }
+/* fw2_v1235_rebal_why：第 7 列由「说明」改为「调仓理由」，两行短句，必须解除 nowrap+省略号（其余列不变，
+   否则理由被截成「档内按市值占…」，用户看不出为什么动这只）。行高 1.34 保证两行在 11px 下不挤。 */
+.bucket-bk .rk-tbl td:nth-child(7) { white-space:normal; overflow:visible; text-overflow:clip; line-height:1.34; word-break:break-word; }
+.bucket-bk .rk-tbl td:nth-child(7) .why-k { color:var(--muted,#667085); }
 .bucket-bk .rk-tbl tr.grp td { background:var(--panel-2,#F8FAFC); font-weight:700; color:var(--text,#101828); }
 .bucket-bk .rk-tbl tr.total td { font-weight:700; color:var(--text,#101828); border-bottom:0; }
 .bucket-bk .rk-tbl.rk-sub th:nth-child(1) { width:20%; }
@@ -1828,7 +1832,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 <!-- fw2_v1215_xirr_full_flows（2026-12-15 用户「剩下的工作继续完成」）：TRADE_QUERY 跨日配额恢复后重跑 gen_account_xirr.py，补齐 2018–2026 全量「卖出回银行卡」外部流出（22 笔 → 48 笔，withdraw 156,888.85 → 250,704.66），期初 2025-10-31 账户总资产由 75,267.90 修正为 169,173.75、XIRR 由 +0.52% 修正为 +0.22%（to 2026-12-14 / terminal 20,569.33）。旧值偏低根因：部分年份 trade_list 失败被旧写法 `or {}` 吞成 0 笔（v1211 已加 _call_fail guard，本次 0 失败）。只换内嵌快照，不动 XIRR 求解公式（二分 300 次）、不动现金流判定（充值=流入、取现+卖出回银行卡=流出）。 --><!-- fw2_v1216_data_refresh: 2026-12-15 全量数据刷新（fund 净值到 12-14 / 宏观到 12-15），仅升版记痕 -->
 <!-- fw2_v1218_amt_intraday_quarantine · 2026-12-18 · 成交额日序列不再落当日未结算盘中值（15:35 前摘除，跨日钉死根因）；check_hold_consistency C 项承认账户侧 holding_list≠holding_total 的小额轧差（≤50 元，逐字标注金额）；_rebuild_amt_raw 取数重试 3→8 次（东财 push2his 大响应偶发 RST） -->
 <!-- fw2_v1217_xirr_refresh: 2026-12-15 数据刷新后 XIRR 期末对齐账户总资产 20,647.81（to=2026-12-15） -->
-<span id="verBadge" class="ver-badge">v1234</span><!-- fw2_v1234_t10_prefill（2026-12-25 用户「需要」——把 T10 调仓单接到一键预填）：页面侧只做两件事，不做「页面直接下单」的假承诺（GitHub Pages 上的浏览器调不到本机 ttskill CLI）。①调仓单卡新增第二个按钮「复制买入预填清单」，与 _trade_entry_v2_t10.py 的 PLAN 同格式（`代码 名称 整数金额`），便于与脚本/App 逐行对账；文本存 IIFE 内 `REBAL_BUY_TXT`，复用同一入口 window.rebalOrderCopy，按按钮 data-kind="buy" 选文本，**不新增全局键**（check_globals 仍 286）。②脚注新增「买入侧可预填 / 卖出侧必须手动赎回」段落，写明脚本名、授权锁 3,773 元、快照会作废、赎回款到账后再买。**脚本侧（不在 index.html）**：新增 edit_work/_trade_entry_v2_t10.py（PLAN 锁 5 笔 3,773，默认 dry-run，--open 显式）+ _audit_trade_entry_v2.py（41 项硬卡，含 AST 断言 build_input 不引用 SELL_PLAN、intent 只有 purchase）；AGENTS.md 登记「2026-12-25 T10 买入侧授权（C）」；PIPELINES 新增 P7b。**边界**：卖出侧（012920/160422/020712/016452/000912）只打印不预填——open_h5 只支持 purchase，赎回由用户在 App 手动完成；本卡仍不下单、不写执行状态、不改持仓台账。 --><!-- fw2_v1233_t10_order（2026-12-25 用户「继续」，承接 2026-12-24「T10 升实盘」后的落地提问：让四档失衡不只出提示、还能给出具体调仓单）：
+<span id="verBadge" class="ver-badge">v1235</span><!-- fw2_v1235_rebal_why（2026-12-25 用户「清单内加上卖出，买入理由」）：调仓单表第 7 列由「说明」改为「调仓理由」，两行——第一行＝该档为什么动（结构占比 vs 目标 → 偏离 pp ＋ 该档本次需调金额，收缩时隐去金额），第二行＝为什么动这一只（档内当前市值占比 ＋ 本次金额占它自身市值的百分比，卖出另给「卖后余 %」；新开仓档给配置权 w）。数据全部取自 barbellPerFund 的 mv/qty/px 与目标权重现算，未写死数字；CSS 仅对第 7 列解除 nowrap+省略号并给 why-k 灰字，列宽 7/10/27/11/10/10/25（原 7/11/28/12/11/11/20），min-width 620→700。「复制清单」文本每行追加「｜理由」；「复制买入预填清单」保持「代码 名称 整数金额」纯净格式不变（脚本逐行对账依赖它）。未动：算法（偏离门槛 slotBand、档内市值占比分摊、两侧等比收缩）、金额口径、买卖合计、取价链、下单边界。 --><!-- fw2_v1234_t10_prefill（2026-12-25 用户「需要」——把 T10 调仓单接到一键预填）：页面侧只做两件事，不做「页面直接下单」的假承诺（GitHub Pages 上的浏览器调不到本机 ttskill CLI）。①调仓单卡新增第二个按钮「复制买入预填清单」，与 _trade_entry_v2_t10.py 的 PLAN 同格式（`代码 名称 整数金额`），便于与脚本/App 逐行对账；文本存 IIFE 内 `REBAL_BUY_TXT`，复用同一入口 window.rebalOrderCopy，按按钮 data-kind="buy" 选文本，**不新增全局键**（check_globals 仍 286）。②脚注新增「买入侧可预填 / 卖出侧必须手动赎回」段落，写明脚本名、授权锁 3,773 元、快照会作废、赎回款到账后再买。**脚本侧（不在 index.html）**：新增 edit_work/_trade_entry_v2_t10.py（PLAN 锁 5 笔 3,773，默认 dry-run，--open 显式）+ _audit_trade_entry_v2.py（41 项硬卡，含 AST 断言 build_input 不引用 SELL_PLAN、intent 只有 purchase）；AGENTS.md 登记「2026-12-25 T10 买入侧授权（C）」；PIPELINES 新增 P7b。**边界**：卖出侧（012920/160422/020712/016452/000912）只打印不预填——open_h5 只支持 purchase，赎回由用户在 App 手动完成；本卡仍不下单、不写执行状态、不改持仓台账。 --><!-- fw2_v1233_t10_order（2026-12-25 用户「继续」，承接 2026-12-24「T10 升实盘」后的落地提问：让四档失衡不只出提示、还能给出具体调仓单）：
 ①单源：把 barbellActual 内部的逐只取价/汇总抽成 `barbellPerFund()`（per[] 逐只 code/name/pile/w/mv/px/qty + pileMv + tot + cfg），barbellActual 改为调用它并保持返回结构与取价链逐位不变（preclose→price→fund-daily nav→cost）；任何要逐只金额的地方只从这里取，禁止再写第二套。
 ②新卡：策略执行·杠铃资产配置「四桶目标 vs 实际」之后新增「T10 杠铃再平衡（四档失衡）· 调仓单」（rebalOrderHtml），门槛与 T10 完全一致（|结构占比−目标| ≥ 纲领 slotBand，默认 5pp），不另设阈值：
    - 卖出＝超配档按档内各只市值占比分摊；买入＝低配档按该档现有市值占比分摊，该档零持仓时按配置权重（w）新开仓；
@@ -34377,13 +34381,15 @@ function brakeCardHtml(opts) {
         cands.forEach(function (x) {
           var a = amt * x.mv / mv;
           if (!(a >= 1)) return;
-          sellRaw.push({ pile: p.k, code: x.code, name: x.name, amt: a, px: x.px > 0 ? x.px : null, note: '档内按市值占比分摊' });
+          sellRaw.push({ pile: p.k, pname: p.name, code: x.code, name: x.name, amt: a, px: x.px > 0 ? x.px : null, note: '档内按市值占比分摊',
+            dev: dev, tgt: tgt, cur: share, need: amt, imv: x.mv, pmv: mv, pin: (mv > 0 ? x.mv / mv : null), w: x.w });
         });
       } else if (cands.length && mv > 0) {
         cands.forEach(function (x) {
           var a = amt * x.mv / mv;
           if (!(a >= 1)) return;
-          buyRaw.push({ pile: p.k, code: x.code, name: x.name, amt: a, px: x.px > 0 ? x.px : null, note: '档内按现有市值占比分摊' });
+          buyRaw.push({ pile: p.k, pname: p.name, code: x.code, name: x.name, amt: a, px: x.px > 0 ? x.px : null, note: '档内按现有市值占比分摊',
+            dev: dev, tgt: tgt, cur: share, need: amt, imv: x.mv, pmv: mv, pin: (mv > 0 ? x.mv / mv : null), w: x.w });
         });
       } else {
         /* 该档当前零持仓（或市值全为 0）→ 按配置权重新开仓；配置权重全 0 时退等权，避免 0/0 */
@@ -34398,16 +34404,52 @@ function brakeCardHtml(opts) {
              让「≈份额」能算出来；取不到仍显 —（不编价格）。 */
           var _c6 = String(f.code || '').replace(/\D/g, '').slice(-6);
           var _nav = (window.__ALLOC_NAV__ && window.__ALLOC_NAV__[_c6]) ? +window.__ALLOC_NAV__[_c6].nav : NaN;
-          buyRaw.push({ pile: p.k, code: f.code, name: f.name || f.code, amt: a, px: (_nav > 0 ? _nav : null), note: '该档暂无持仓 · 按配置权重新开仓' });
+          buyRaw.push({ pile: p.k, pname: p.name, code: f.code, name: f.name || f.code, amt: a, px: (_nav > 0 ? _nav : null), note: '该档暂无持仓 · 按配置权重新开仓',
+            dev: dev, tgt: tgt, cur: share, need: amt, imv: 0, pmv: mv, pin: null, w: Math.max(0, +f.w || 0) });
         });
       }
     });
     var sumOf = function (arr) { return arr.reduce(function (a, r) { return a + r.amt; }, 0); };
     var S = sumOf(sellRaw), B = sumOf(buyRaw);
     if (S > 0 && B > 0) {
-      if (S > B + 0.5) { var k1 = B / S; sellRaw.forEach(function (r) { r.amt *= k1; }); S = B; ratioNote = '卖出侧已按买入需求等比收缩：只卖到「补足低配档」为止，剩余超配留待下次判定（超配档偏离已全部 ≥ 带宽，收缩只发生在逐只分摊层）。'; }
-      else if (B > S + 0.5) { var k2 = S / B; buyRaw.forEach(function (r) { r.amt *= k2; }); B = S; ratioNote = '买入侧已按卖出所得等比收缩：缺口部分需额外用现金 / 新钱补足，本单只列卖出能覆盖的金额。'; }
+      /* fw2_v1235_rebal_why：收缩时给逐只打 scaled 标记——理由列据此隐去「档需调金额」（收缩后该档实减已不等于
+         档缺口），只保留偏离与「卖/加自身 X%」这类收缩后仍成立的读数，避免理由与合计互相打脸。 */
+      if (S > B + 0.5) { var k1 = B / S; sellRaw.forEach(function (r) { r.amt *= k1; r.scaled = true; }); S = B; ratioNote = '卖出侧已按买入需求等比收缩：只卖到「补足低配档」为止，剩余超配留待下次判定（超配档偏离已全部 ≥ 带宽，收缩只发生在逐只分摊层）。'; }
+      else if (B > S + 0.5) { var k2 = S / B; buyRaw.forEach(function (r) { r.amt *= k2; r.scaled = true; }); B = S; ratioNote = '买入侧已按卖出所得等比收缩：缺口部分需额外用现金 / 新钱补足，本单只列卖出能覆盖的金额。'; }
     }
+    /* fw2_v1235_rebal_why（2026-12-25 用户「清单内加上卖出，买入理由」）：每行给三段可复算的依据——
+       ①属于哪档、该档结构偏离几个 pp（档级：为什么这个档要动）；②该档本次需调多少钱（档级：动多少）；
+       ③这只在档内的市值占比，以及本次金额占它自身市值的百分比（逐只：为什么是这只、动它多少）。
+       全部由 barbellPerFund 的 mv/qty/px 与目标权重现算，不写死任何数字；收缩（scaled）时隐去②，因为
+       收缩后该档实减已不等于档缺口，留着会让理由与合计矛盾。 */
+    var whyHtml = function (r, dir) {
+      var has = r.imv > 0;
+      var selfR = has ? r.amt / r.imv * 100 : null;
+      var d1 = (r.pname || '') + (dir === 's' ? ' 超配 ' : ' 低配 ') + pp1(r.dev);
+      if (!r.scaled) d1 += ' · 档需' + (dir === 's' ? '减 ' : '补 ') + money(r.need);
+      var d2;
+      if (dir === 's') {
+        d2 = '档内占 ' + (r.pin * 100).toFixed(1) + '% · 卖自身 ' + selfR.toFixed(1) + '%（余 ' + (100 - selfR).toFixed(1) + '%）';
+      } else if (has) {
+        d2 = '档内占 ' + (r.pin * 100).toFixed(1) + '% · 加自身 ' + selfR.toFixed(1) + '%';
+      } else {
+        d2 = '档内零持仓 · 按配置权 w' + (r.w || 0) + '% 新开仓';
+      }
+      if (r.scaled) d2 += ' · 已等比收缩';
+      return '<div>' + esc(d1) + '</div><div class="why-k">' + esc(d2) + '</div>';
+    };
+    /* 同一理由的纯文本版（供「复制清单」；买入预填文本保持「代码 名称 整数金额」纯净格式，不加理由，
+       否则会破坏与 _trade_entry_v2_t10.py 的逐行对账） */
+    var whyPlain = function (r, dir) {
+      var has = r.imv > 0;
+      var selfR = has ? r.amt / r.imv * 100 : null;
+      var s = (r.pname || '') + (dir === 's' ? ' 超配 ' : ' 低配 ') + pp1(r.dev);
+      if (!r.scaled) s += '，档需' + (dir === 's' ? '减 ' : '补 ') + money(r.need);
+      if (dir === 's') s += '；档内占 ' + (r.pin * 100).toFixed(1) + '%，卖自身 ' + selfR.toFixed(1) + '%（余 ' + (100 - selfR).toFixed(1) + '%）';
+      else if (has) s += '；档内占 ' + (r.pin * 100).toFixed(1) + '%，加自身 ' + selfR.toFixed(1) + '%';
+      else s += '；档内零持仓，按配置权 w' + (r.w || 0) + '% 新开仓';
+      return s + (r.scaled ? '（已等比收缩）' : '');
+    };
     var rowHtml = function (r, dir) {
       var sh = r.px > 0 ? Math.round(r.amt / r.px) : null;
       return '<tr><td class="' + (dir === 's' ? 's' : 'b') + '">' + (dir === 's' ? '卖出' : '买入') + '</td>'
@@ -34416,7 +34458,7 @@ function brakeCardHtml(opts) {
         + '<td>' + money(r.amt) + '</td>'
         + '<td>' + (r.px > 0 ? r.px.toFixed(4) : '—') + '</td>'
         + '<td>' + (sh == null ? '—' : sh.toLocaleString('zh-CN') + ' 份') + '</td>'
-        + '<td>' + esc(r.note) + '</td></tr>';
+        + '<td>' + whyHtml(r, dir) + '</td></tr>';
     };
     var body = '';
     if (sellRaw.length) body += '<tr class="grp"><td colspan="7">卖出（超配档减仓，先卖后买）</td></tr>' + sellRaw.map(function (r) { return rowHtml(r, 's'); }).join('');
@@ -34443,8 +34485,8 @@ function brakeCardHtml(opts) {
     /* 复制清单的纯文本（供 window.rebalOrderCopy 用；同一渲染周期写入，避免按钮读 DOM 时被重绘清掉） */
     var txt = ['T10 杠铃四档调仓单（只读清单 · 未下单）', '数据截至 ' + ((state._pfAt || '').slice(0, 10) || '—') + ' · 四档内合计 ' + money(tot) + ' · 偏离带 ±' + band + 'pp'];
     PILE.forEach(function (p) { var t = Number(tg[p.k]) || 0, m = Number(det.pileMv[p.k]) || 0; txt.push('· ' + p.name + ' 实际 ' + (m / tot * 100).toFixed(1) + '% / 目标 ' + t + '% / ' + pp1(m / tot * 100 - t)); });
-    if (sellRaw.length) { txt.push('【卖出】'); sellRaw.forEach(function (r) { txt.push('  ' + r.code + ' ' + r.name + ' ' + money(r.amt) + (r.px > 0 ? ' ≈' + Math.round(r.amt / r.px) + '份' : '')); }); }
-    if (buyRaw.length) { txt.push('【买入】'); buyRaw.forEach(function (r) { txt.push('  ' + r.code + ' ' + r.name + ' ' + money(r.amt) + (r.px > 0 ? ' ≈' + Math.round(r.amt / r.px) + '份' : '') + (r.note.indexOf('新开仓') >= 0 ? '（新开仓）' : '')); }); }
+    if (sellRaw.length) { txt.push('【卖出】'); sellRaw.forEach(function (r) { txt.push('  ' + r.code + ' ' + r.name + ' ' + money(r.amt) + (r.px > 0 ? ' ≈' + Math.round(r.amt / r.px) + '份' : '') + '｜' + whyPlain(r, 's')); }); }
+    if (buyRaw.length) { txt.push('【买入】'); buyRaw.forEach(function (r) { txt.push('  ' + r.code + ' ' + r.name + ' ' + money(r.amt) + (r.px > 0 ? ' ≈' + Math.round(r.amt / r.px) + '份' : '') + '｜' + whyPlain(r, 'b') + (r.note.indexOf('新开仓') >= 0 ? '（新开仓）' : '')); }); }
     txt.push('注：档间等额移动，不占账户现金；份额按最新净值折算、执行时以各基金最小申购额与 1 份取整为准。本清单未下单。');
     try { REBAL_ORDER_TXT = txt.join('\n'); } catch (e) {}
     /* fw2_v1234_t10_prefill：买入侧纯文本（代码 + 整数金额），与 _trade_entry_v2_t10.py 的 PLAN 逐行可比；
@@ -34460,13 +34502,14 @@ function brakeCardHtml(opts) {
       + (S > 0 || B > 0 ? '卖出 <b>' + money(S) + '</b> ＝ 买入 <b>' + money(B) + '</b>，档间等额移动、账户现金不动、四档内合计不变。' : '四档结构全部在带内，无需调仓。')
       + '</div>'
       + '<div class="rk-wrap"><table class="rk-tbl"><colgroup><col><col><col><col><col><col><col></colgroup>'
-      + '<thead><tr><th>方向</th><th>档位</th><th>基金</th><th>金额</th><th>参考净值</th><th>≈份额</th><th>说明</th></tr></thead>'
+      + '<thead><tr><th>方向</th><th>档位</th><th>基金</th><th>金额</th><th>参考净值</th><th>≈份额</th><th>调仓理由</th></tr></thead>'
       + '<tbody>' + body + '</tbody></table></div>'
       + '<details style="margin-top:6px"><summary style="cursor:pointer;font-size:11px;color:var(--slate-500,#64748B)">展开：四档偏离明细（结构占比 / 目标 / 偏离 / 市值）</summary>'
       + '<div class="rk-wrap"><table class="rk-tbl rk-sub"><thead><tr><th>四档</th><th>实际占比</th><th>目标</th><th>偏离</th><th>市值</th><th>动作</th></tr></thead><tbody>' + devRows + '</tbody></table></div></details>'
       + '<div style="margin-top:7px"><button type="button" class="th-toggle" onclick="window.rebalOrderCopy(this)">复制清单</button>'
       + ' <button type="button" class="th-toggle" data-kind="buy" onclick="window.rebalOrderCopy(this)">复制买入预填清单</button></div>'
-      + '<p class="bk-note">口径：与「四桶目标 vs 实际」卡同一份逐只计算（barbellPerFund，2026-12-25 v1233 起单源），占比分母＝四档内合计、不含计划外标的/在途/账户现金；份额＝金额 ÷ 参考净值（参考净值取该只持仓取价链 preclose→price→fund-daily 净值），执行时按 1 份取整并受各基金最小申购额约束。'
+      + '<p class="bk-note"><b>「调仓理由」列怎么读：</b>第一行是该档为什么动——结构占比相对目标偏离几个 pp，以及该档本次需调多少金额（偏离带 ±' + band + 'pp，带内不动）；第二行是为什么动这一只——它在档内的当前市值占比，以及本次金额占它自身市值的百分比（卖出＝卖掉自身市值的一部分、买后仍留余量；买入＝在现有市值上再加这么多）。分摊口径＝档内按当前市值占比，所以同一个超配档里每只的「卖自身 X%」都相等；新开仓档按配置权 w 分摊，故写明 w。'
+      + '口径：与「四桶目标 vs 实际」卡同一份逐只计算（barbellPerFund，2026-12-25 v1233 起单源），占比分母＝四档内合计、不含计划外标的/在途/账户现金；份额＝金额 ÷ 参考净值（参考净值取该只持仓取价链 preclose→price→fund-daily 净值），执行时按 1 份取整并受各基金最小申购额约束。'
       + '<b>「安全垫」档包含货币基金（如 000912 活期宝），该档超配时清单里的卖出＝赎回货币基金</b>；「对冲」档当前只有黄金 000307，补入即加黄金，若不想加黄金可改配 10 年国债基金，但那就偏离了纲领登记的四档标的，需先在投资纲领改配置再重算。'
       + (outsideCodes.length ? '计划外持仓 <b>' + outsideCodes.length + ' 只（' + outsideCodes.join(' / ') + '）</b>未登记在四档标的里，<b>不参与本次调仓</b>（现金口径也不动）；要纳入就先在投资纲领改「杠铃四档标的」，回来重算。' : '')
       + (ratioNote ? '<b>' + ratioNote + '</b>' : '')
