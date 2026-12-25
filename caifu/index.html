@@ -1903,7 +1903,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 <!-- fw2_v1215_xirr_full_flows（2026-12-15 用户「剩下的工作继续完成」）：TRADE_QUERY 跨日配额恢复后重跑 gen_account_xirr.py，补齐 2018–2026 全量「卖出回银行卡」外部流出（22 笔 → 48 笔，withdraw 156,888.85 → 250,704.66），期初 2025-10-31 账户总资产由 75,267.90 修正为 169,173.75、XIRR 由 +0.52% 修正为 +0.22%（to 2026-12-14 / terminal 20,569.33）。旧值偏低根因：部分年份 trade_list 失败被旧写法 `or {}` 吞成 0 笔（v1211 已加 _call_fail guard，本次 0 失败）。只换内嵌快照，不动 XIRR 求解公式（二分 300 次）、不动现金流判定（充值=流入、取现+卖出回银行卡=流出）。 --><!-- fw2_v1216_data_refresh: 2026-12-15 全量数据刷新（fund 净值到 12-14 / 宏观到 12-15），仅升版记痕 -->
 <!-- fw2_v1218_amt_intraday_quarantine · 2026-12-18 · 成交额日序列不再落当日未结算盘中值（15:35 前摘除，跨日钉死根因）；check_hold_consistency C 项承认账户侧 holding_list≠holding_total 的小额轧差（≤50 元，逐字标注金额）；_rebuild_amt_raw 取数重试 3→8 次（东财 push2his 大响应偶发 RST） -->
 <!-- fw2_v1217_xirr_refresh: 2026-12-15 数据刷新后 XIRR 期末对齐账户总资产 20,647.81（to=2026-12-15） -->
-<span id="verBadge" class="ver-badge">v1242</span><!-- fw2_v1242_order_dt（2026-12-25 用户「交易清单需要更新到最新数据日期，所以清单要标记清楚数据日期，以免数据之后导致的信号错误」）：交易清单卡头下新增「数据日期」行（#ordDtLine）——chip 给「最新净值日 + 距今天数」（0 天绿 / 1 天琥珀 / ≥2 天红），右侧写净值日范围与逐日分布（如「12-23 为主 10 只 / 12-24 3 只」）、持仓快照时刻（state._pfAt）、清单生成时刻（渲染时浏览器时间）；净值日不是今天时给一行琥珀说明「本单按 X 及更早净值算，今天净值要等披露后重跑 refresh_all.py 才进库」；某只 holdD（持仓同步的已结算净值日）< navD（该只净值序列末点）时红字点名（＝v883 那个「净值下沉」缺陷的表征）；无净值序列的（货基/成本兜底）单独列出。参考净值列每格加 title「净值日 YYYY-MM-DD」；「复制清单」「复制买入清单」文本首行也带这行日期。barbellPerFund 的 per[] 新增 navD/holdD/pxSrc 三字段（只增不改，mv/px 计算零改动）。口径边界：只算自然日差，不判断「今天是否交易日」（交易日历不在库内，按项目规则 6 不臆断）；海外基金披露晚 T+1~T+2 属常态，只体现在「净值日分布」里，不报红。 --><!-- fw2_v1241_unify_read（2026-12-25 用户三问答复「1、授权 2、可以 3、统一读数」）：①新增全局 window.sigActRows()——把信号页「行动档 → 清单行」的构造与过滤（剔 P1/P2 穿透个股、剔三态＝关、只留 lvl=act、剔 T10 汇总行）抽成可供四桶卡调用的入口，读 window.__sigAllRows；后者在 renderSignalDash 每次渲染时刷新（原来只有加载期赋过一次，信号重算后四桶卡会读到另一批行）。②mergedOrderHtml(argRows) 支持无参调用（自动取上者），新增第 ⑥ 段「执行后落点」：pileF ＝ 动作后市值再叠加「档位级」（src='reb'）买卖，**只加 reb 不加 act**（标的级网格买入已在 mvA 里，再加会重复计入）；分母 totF ＝ tot − net，所以执行后占比加总恰为 100%。③明细表 7 列 → 8 列，在「动作后」后插入「执行后」（仍偏离标红），mvAAll 说明行后补一句「执行后＝全部做完的落点，四桶卡同源」。④四桶卡（bucketCardHtml）每档新增「执行后 X% · ±pp（仍偏离）」行，读数取自 window.rebalOrderCardHtml() 返回的 info（LAST_MERGE），信号未就绪显示「—」而不是假装达标；卡内口径段改写为「实际＝动作前 / 执行后＝清单做完 / 动作后＝中间态」。⑤复制清单文本的四档行补「→ 执行后」。⑥脚注「预填脚本快照已作废」改为「已按本单重新授权（2026-12-25 授权 D）5 笔 ¥5,319」。未动：信号判定 / 阈值 / 三态、取价链、买卖金额算法、下单边界。 --><!-- fw2_v1240_mva_note_branch（2026-12-25）：v1239 那行说明原来只写「差额是卖出所得现金」，在「零卖出 + 有网格买入」时方向相反会写反。改为方向中性措辞——「与动作前的差额 ¥X 是这一步还没落地的钱（卖出所得现金待回补，或网格买入已先计入而款/份额还没动）」，并用 Math.abs 显示金额；不加分支、不引入第二套文案。计算与清单金额零改动。 --><!-- fw2_v1239_mva_note（2026-12-25 补一句口径说明，不改任何计算）：合并清单折叠明细的「动作后」占比按动作前合计作分母（卖出所得是现金、尚未回补档内），四档加起来 <100%（实测 72.8%），容易被读成「占比算错了」。在明细表下补一行动态说明：动作后四档合计金额 + 占四档内百分比 + 差额＝卖出待回补现金 + 按清单买回后回到 100%，并注明「偏离列按同一分母算，不要拿动作后列横比」；数值全部现算（mvAAll = 各档 mvA 之和），无写死。 --><!-- fw2_v1238_merge_order（2026-12-25 用户「持仓信号 · 需要执行的动作和 T10 杠铃再平衡（四档失衡）· 调仓单需要合并成一个表格，本质上都是需要交易的清单，只是调仓原因不一样，并且杠铃配置需要结合持仓信号需要执行的动作后做再平衡」）：①一张表替代 v1237 的上下两块——新函数 mergedOrderHtml(rows) 成为 window.rebalOrderCardHtml 的唯一实现，v1237 的「上半标的级动作表」不再单独渲染（卡内 #sigActCard 只作容器）；列＝方向/档位/基金/金额/参考净值/≈份额/依据与理由，先卖段（标的级 → 四档超配减仓）后买段（标的级网格 → 四档低配补入），同一只同向合并成一行、金额相加、理由两段（①标的级/档位 ②量级与口径）。②再平衡改「结合标的级动作后重算」：先把逐只动作折成动作后市值（全出→0、减仓按「减1/4」等比例或方案里的 ¥金额、网格买入按「网格买入 ¥N/档」加回、拦截不新增买入、条件式未达价不预扣），再用它算四档占比与偏离；分母仍取动作前四档内合计（卖出所得是现金、随后补回档内，缩小分母会让占比凭空变大）。③买入侧排除「标的级要卖」与「拦截」的标的（止损的钱不买回同一只），缺口由档内其余标的按动作后市值占比承接；买入金额优先用标的级卖出所得支付、不足才动超配档（只减到够付，剩余超配留档并写明）。④明细表由 6 列扩 7 列（动作前/动作后占比对照），CSS 新增 .rk-merge 列宽 6/9/22/10/9/9/35 与 .rk-sub 7 列重分配（防止 v505d 型列错位）。⑤旧口径 rebalOrderHtml() 保留但不再渲染；「复制清单」不再重复前置 __sigOrderTxt（合并文本已含标的级段）。⑥金额与 _trade_entry_v2_t10.py 的 5 笔 ¥3,773 授权快照已不一致，脚注写明「须重新授权锁新金额」，脚本常量未改。仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1237_sig_order（2026-12-25 用户「交易清单是不是放在交易信号里比较好？放信号效率前面，点击交易信号直接显示清单」＋「新的交易清单要包含持仓信号里需要执行的信号」，选方案 A）：①撤掉 v1236 在「策略执行」里的 data-st="order" 页签与 #stp-order 面板，9 个 tab 复原（清单只留一处，不再双份维护）；②「交易信号」内层新增第一颗 data-sigtab="order"「交易清单」并设为默认落点（_sigTab='order'；fw2_sig_tab_v1 只写不读，故每次进来都先看清单，不记忆上次）；③清单页上半＝持仓信号「行动」档逐只动作表（信号代码＋中文名／基金／行动方案／数据日，排除 T10 汇总行），下半＝原 T10 四档再平衡调仓单（rebalOrderHtml 本体未改）【已由 v1238 合并为一张表】；④同码冲突（标的级要卖、再平衡要买）只提示红字、不改金额，保住与 _trade_entry_v2_t10.py 的逐行对账；⑤「复制清单」文本合并两块。仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1236_order_module（2026-12-25 用户「交易清单单独设置模块，放在杠铃资产配置前面」）：T10 四档再平衡调仓单从「杠铃资产配置」里的一张卡，升为「策略执行」的独立子页签。①#stratTabs 在「杠铃资产配置」前插入 data-st="order"「交易清单」按钮（默认 active 仍在 alloc，首屏不变）；②新增 #stp-order 面板（排在 stp-alloc 之前）；③__stratActiveTab 白名单加 order、__stratPaneRender 加 order 分支（未就绪 400ms 重试，同 dd/v11）、switchStratTab 的重绘名单加 order；④stratHeadInfo 加 order 分支（状态头显示「交易清单 · T10 四档再平衡」+ 偏离带/四档目标/四档内合计）；⑤renderStratAlloc 拼装去掉 rebalOrderHtml()。清单本体、调仓理由列、两个复制按钮、口径脚注一律未改，只换渲染位置；仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1235_rebal_why（2026-12-25 用户「清单内加上卖出，买入理由」）：调仓单表第 7 列由「说明」改为「调仓理由」，两行——第一行＝该档为什么动（结构占比 vs 目标 → 偏离 pp ＋ 该档本次需调金额，收缩时隐去金额），第二行＝为什么动这一只（档内当前市值占比 ＋ 本次金额占它自身市值的百分比，卖出另给「卖后余 %」；新开仓档给配置权 w）。数据全部取自 barbellPerFund 的 mv/qty/px 与目标权重现算，未写死数字；CSS 仅对第 7 列解除 nowrap+省略号并给 why-k 灰字，列宽 7/10/27/11/10/10/25（原 7/11/28/12/11/11/20），min-width 620→700。「复制清单」文本每行追加「｜理由」；「复制买入预填清单」保持「代码 名称 整数金额」纯净格式不变（脚本逐行对账依赖它）。未动：算法（偏离门槛 slotBand、档内市值占比分摊、两侧等比收缩）、金额口径、买卖合计、取价链、下单边界。 --><!-- fw2_v1234_t10_prefill（2026-12-25 用户「需要」——把 T10 调仓单接到一键预填）：页面侧只做两件事，不做「页面直接下单」的假承诺（GitHub Pages 上的浏览器调不到本机 ttskill CLI）。①调仓单卡新增第二个按钮「复制买入预填清单」，与 _trade_entry_v2_t10.py 的 PLAN 同格式（`代码 名称 整数金额`），便于与脚本/App 逐行对账；文本存 IIFE 内 `REBAL_BUY_TXT`，复用同一入口 window.rebalOrderCopy，按按钮 data-kind="buy" 选文本，**不新增全局键**（check_globals 仍 286）。②脚注新增「买入侧可预填 / 卖出侧必须手动赎回」段落，写明脚本名、授权锁 3,773 元、快照会作废、赎回款到账后再买。**脚本侧（不在 index.html）**：新增 edit_work/_trade_entry_v2_t10.py（PLAN 锁 5 笔 3,773，默认 dry-run，--open 显式）+ _audit_trade_entry_v2.py（41 项硬卡，含 AST 断言 build_input 不引用 SELL_PLAN、intent 只有 purchase）；AGENTS.md 登记「2026-12-25 T10 买入侧授权（C）」；PIPELINES 新增 P7b。**边界**：卖出侧（012920/160422/020712/016452/000912）只打印不预填——open_h5 只支持 purchase，赎回由用户在 App 手动完成；本卡仍不下单、不写执行状态、不改持仓台账。 --><!-- fw2_v1233_t10_order（2026-12-25 用户「继续」，承接 2026-12-24「T10 升实盘」后的落地提问：让四档失衡不只出提示、还能给出具体调仓单）：
+<span id="verBadge" class="ver-badge">v1243</span><!-- fw2_v1243_thesis_src（2026-12-25 用户「投资总纲如何优化，清晰明了、实用、便于随时调整」）：投资纲领参数真源化 P0——新增 edit_work/data/thesis.json（targets/sigThr/gates/plan）＋ _thesis_build.py 注入内嵌块 window.__THESIS_JSON__（--check 验漂移）；SIG_THR_DEF / TG_THESIS_DEF / P2_GATE_CFG / P2_DD_CFG.minDays / SIGNALS_CFG.barbell.target 改读该块（localStorage 仍优先，数值零改动）；总纲页顶部新增「参数真源」条（版本/更新时间/本机覆盖项数/导出本机参数/以真源重置本机）。未动任何阈值数值与清单金额。 --><!-- fw2_v1242_order_dt（2026-12-25 用户「交易清单需要更新到最新数据日期，所以清单要标记清楚数据日期，以免数据之后导致的信号错误」）：交易清单卡头下新增「数据日期」行（#ordDtLine）——chip 给「最新净值日 + 距今天数」（0 天绿 / 1 天琥珀 / ≥2 天红），右侧写净值日范围与逐日分布（如「12-23 为主 10 只 / 12-24 3 只」）、持仓快照时刻（state._pfAt）、清单生成时刻（渲染时浏览器时间）；净值日不是今天时给一行琥珀说明「本单按 X 及更早净值算，今天净值要等披露后重跑 refresh_all.py 才进库」；某只 holdD（持仓同步的已结算净值日）< navD（该只净值序列末点）时红字点名（＝v883 那个「净值下沉」缺陷的表征）；无净值序列的（货基/成本兜底）单独列出。参考净值列每格加 title「净值日 YYYY-MM-DD」；「复制清单」「复制买入清单」文本首行也带这行日期。barbellPerFund 的 per[] 新增 navD/holdD/pxSrc 三字段（只增不改，mv/px 计算零改动）。口径边界：只算自然日差，不判断「今天是否交易日」（交易日历不在库内，按项目规则 6 不臆断）；海外基金披露晚 T+1~T+2 属常态，只体现在「净值日分布」里，不报红。 --><!-- fw2_v1241_unify_read（2026-12-25 用户三问答复「1、授权 2、可以 3、统一读数」）：①新增全局 window.sigActRows()——把信号页「行动档 → 清单行」的构造与过滤（剔 P1/P2 穿透个股、剔三态＝关、只留 lvl=act、剔 T10 汇总行）抽成可供四桶卡调用的入口，读 window.__sigAllRows；后者在 renderSignalDash 每次渲染时刷新（原来只有加载期赋过一次，信号重算后四桶卡会读到另一批行）。②mergedOrderHtml(argRows) 支持无参调用（自动取上者），新增第 ⑥ 段「执行后落点」：pileF ＝ 动作后市值再叠加「档位级」（src='reb'）买卖，**只加 reb 不加 act**（标的级网格买入已在 mvA 里，再加会重复计入）；分母 totF ＝ tot − net，所以执行后占比加总恰为 100%。③明细表 7 列 → 8 列，在「动作后」后插入「执行后」（仍偏离标红），mvAAll 说明行后补一句「执行后＝全部做完的落点，四桶卡同源」。④四桶卡（bucketCardHtml）每档新增「执行后 X% · ±pp（仍偏离）」行，读数取自 window.rebalOrderCardHtml() 返回的 info（LAST_MERGE），信号未就绪显示「—」而不是假装达标；卡内口径段改写为「实际＝动作前 / 执行后＝清单做完 / 动作后＝中间态」。⑤复制清单文本的四档行补「→ 执行后」。⑥脚注「预填脚本快照已作废」改为「已按本单重新授权（2026-12-25 授权 D）5 笔 ¥5,319」。未动：信号判定 / 阈值 / 三态、取价链、买卖金额算法、下单边界。 --><!-- fw2_v1240_mva_note_branch（2026-12-25）：v1239 那行说明原来只写「差额是卖出所得现金」，在「零卖出 + 有网格买入」时方向相反会写反。改为方向中性措辞——「与动作前的差额 ¥X 是这一步还没落地的钱（卖出所得现金待回补，或网格买入已先计入而款/份额还没动）」，并用 Math.abs 显示金额；不加分支、不引入第二套文案。计算与清单金额零改动。 --><!-- fw2_v1239_mva_note（2026-12-25 补一句口径说明，不改任何计算）：合并清单折叠明细的「动作后」占比按动作前合计作分母（卖出所得是现金、尚未回补档内），四档加起来 <100%（实测 72.8%），容易被读成「占比算错了」。在明细表下补一行动态说明：动作后四档合计金额 + 占四档内百分比 + 差额＝卖出待回补现金 + 按清单买回后回到 100%，并注明「偏离列按同一分母算，不要拿动作后列横比」；数值全部现算（mvAAll = 各档 mvA 之和），无写死。 --><!-- fw2_v1238_merge_order（2026-12-25 用户「持仓信号 · 需要执行的动作和 T10 杠铃再平衡（四档失衡）· 调仓单需要合并成一个表格，本质上都是需要交易的清单，只是调仓原因不一样，并且杠铃配置需要结合持仓信号需要执行的动作后做再平衡」）：①一张表替代 v1237 的上下两块——新函数 mergedOrderHtml(rows) 成为 window.rebalOrderCardHtml 的唯一实现，v1237 的「上半标的级动作表」不再单独渲染（卡内 #sigActCard 只作容器）；列＝方向/档位/基金/金额/参考净值/≈份额/依据与理由，先卖段（标的级 → 四档超配减仓）后买段（标的级网格 → 四档低配补入），同一只同向合并成一行、金额相加、理由两段（①标的级/档位 ②量级与口径）。②再平衡改「结合标的级动作后重算」：先把逐只动作折成动作后市值（全出→0、减仓按「减1/4」等比例或方案里的 ¥金额、网格买入按「网格买入 ¥N/档」加回、拦截不新增买入、条件式未达价不预扣），再用它算四档占比与偏离；分母仍取动作前四档内合计（卖出所得是现金、随后补回档内，缩小分母会让占比凭空变大）。③买入侧排除「标的级要卖」与「拦截」的标的（止损的钱不买回同一只），缺口由档内其余标的按动作后市值占比承接；买入金额优先用标的级卖出所得支付、不足才动超配档（只减到够付，剩余超配留档并写明）。④明细表由 6 列扩 7 列（动作前/动作后占比对照），CSS 新增 .rk-merge 列宽 6/9/22/10/9/9/35 与 .rk-sub 7 列重分配（防止 v505d 型列错位）。⑤旧口径 rebalOrderHtml() 保留但不再渲染；「复制清单」不再重复前置 __sigOrderTxt（合并文本已含标的级段）。⑥金额与 _trade_entry_v2_t10.py 的 5 笔 ¥3,773 授权快照已不一致，脚注写明「须重新授权锁新金额」，脚本常量未改。仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1237_sig_order（2026-12-25 用户「交易清单是不是放在交易信号里比较好？放信号效率前面，点击交易信号直接显示清单」＋「新的交易清单要包含持仓信号里需要执行的信号」，选方案 A）：①撤掉 v1236 在「策略执行」里的 data-st="order" 页签与 #stp-order 面板，9 个 tab 复原（清单只留一处，不再双份维护）；②「交易信号」内层新增第一颗 data-sigtab="order"「交易清单」并设为默认落点（_sigTab='order'；fw2_sig_tab_v1 只写不读，故每次进来都先看清单，不记忆上次）；③清单页上半＝持仓信号「行动」档逐只动作表（信号代码＋中文名／基金／行动方案／数据日，排除 T10 汇总行），下半＝原 T10 四档再平衡调仓单（rebalOrderHtml 本体未改）【已由 v1238 合并为一张表】；④同码冲突（标的级要卖、再平衡要买）只提示红字、不改金额，保住与 _trade_entry_v2_t10.py 的逐行对账；⑤「复制清单」文本合并两块。仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1236_order_module（2026-12-25 用户「交易清单单独设置模块，放在杠铃资产配置前面」）：T10 四档再平衡调仓单从「杠铃资产配置」里的一张卡，升为「策略执行」的独立子页签。①#stratTabs 在「杠铃资产配置」前插入 data-st="order"「交易清单」按钮（默认 active 仍在 alloc，首屏不变）；②新增 #stp-order 面板（排在 stp-alloc 之前）；③__stratActiveTab 白名单加 order、__stratPaneRender 加 order 分支（未就绪 400ms 重试，同 dd/v11）、switchStratTab 的重绘名单加 order；④stratHeadInfo 加 order 分支（状态头显示「交易清单 · T10 四档再平衡」+ 偏离带/四档目标/四档内合计）；⑤renderStratAlloc 拼装去掉 rebalOrderHtml()。清单本体、调仓理由列、两个复制按钮、口径脚注一律未改，只换渲染位置；仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1235_rebal_why（2026-12-25 用户「清单内加上卖出，买入理由」）：调仓单表第 7 列由「说明」改为「调仓理由」，两行——第一行＝该档为什么动（结构占比 vs 目标 → 偏离 pp ＋ 该档本次需调金额，收缩时隐去金额），第二行＝为什么动这一只（档内当前市值占比 ＋ 本次金额占它自身市值的百分比，卖出另给「卖后余 %」；新开仓档给配置权 w）。数据全部取自 barbellPerFund 的 mv/qty/px 与目标权重现算，未写死数字；CSS 仅对第 7 列解除 nowrap+省略号并给 why-k 灰字，列宽 7/10/27/11/10/10/25（原 7/11/28/12/11/11/20），min-width 620→700。「复制清单」文本每行追加「｜理由」；「复制买入预填清单」保持「代码 名称 整数金额」纯净格式不变（脚本逐行对账依赖它）。未动：算法（偏离门槛 slotBand、档内市值占比分摊、两侧等比收缩）、金额口径、买卖合计、取价链、下单边界。 --><!-- fw2_v1234_t10_prefill（2026-12-25 用户「需要」——把 T10 调仓单接到一键预填）：页面侧只做两件事，不做「页面直接下单」的假承诺（GitHub Pages 上的浏览器调不到本机 ttskill CLI）。①调仓单卡新增第二个按钮「复制买入预填清单」，与 _trade_entry_v2_t10.py 的 PLAN 同格式（`代码 名称 整数金额`），便于与脚本/App 逐行对账；文本存 IIFE 内 `REBAL_BUY_TXT`，复用同一入口 window.rebalOrderCopy，按按钮 data-kind="buy" 选文本，**不新增全局键**（check_globals 仍 286）。②脚注新增「买入侧可预填 / 卖出侧必须手动赎回」段落，写明脚本名、授权锁 3,773 元、快照会作废、赎回款到账后再买。**脚本侧（不在 index.html）**：新增 edit_work/_trade_entry_v2_t10.py（PLAN 锁 5 笔 3,773，默认 dry-run，--open 显式）+ _audit_trade_entry_v2.py（41 项硬卡，含 AST 断言 build_input 不引用 SELL_PLAN、intent 只有 purchase）；AGENTS.md 登记「2026-12-25 T10 买入侧授权（C）」；PIPELINES 新增 P7b。**边界**：卖出侧（012920/160422/020712/016452/000912）只打印不预填——open_h5 只支持 purchase，赎回由用户在 App 手动完成；本卡仍不下单、不写执行状态、不改持仓台账。 --><!-- fw2_v1233_t10_order（2026-12-25 用户「继续」，承接 2026-12-24「T10 升实盘」后的落地提问：让四档失衡不只出提示、还能给出具体调仓单）：
 ①单源：把 barbellActual 内部的逐只取价/汇总抽成 `barbellPerFund()`（per[] 逐只 code/name/pile/w/mv/px/qty + pileMv + tot + cfg），barbellActual 改为调用它并保持返回结构与取价链逐位不变（preclose→price→fund-daily nav→cost）；任何要逐只金额的地方只从这里取，禁止再写第二套。
 ②新卡：策略执行·杠铃资产配置「四桶目标 vs 实际」之后新增「T10 杠铃再平衡（四档失衡）· 调仓单」（rebalOrderHtml），门槛与 T10 完全一致（|结构占比−目标| ≥ 纲领 slotBand，默认 5pp），不另设阈值：
    - 卖出＝超配档按档内各只市值占比分摊；买入＝低配档按该档现有市值占比分摊，该档零持仓时按配置权重（w）新开仓；
@@ -4320,6 +4320,10 @@ window.HS_name = function (code) {
     },
   };
 
+  /* ==== THESIS_JSON_BEGIN（edit_work/data/thesis.json 生成，勿手改；改值请改 JSON → py _thesis_build.py） ==== */
+window.__THESIS_JSON__ = {"meta":{"name":"投资纲领 · 参数真源","schemaVersion":"1.0.0","version":"v1.0","updatedAt":"2026-12-25","updatedBy":"init@v1243","source":"edit_work/data/thesis.json","howToChange":"改本文件 → 跑 py _thesis_build.py → 发布。页面里改只写本机 localStorage（临时），导出后用本文件覆盖即成为正式口径。","precedence":"localStorage(fw2_sig_thr / fw2_tg_thesis) > 本文件 > index.html 出厂兜底","wired":["targets.tgtAnn/ddBudget/volCap/rf → TG_THESIS_DEF（总纲四键）","targets.slots → SIGNALS_CFG.barbell.target（四档 40/35/10/15）","sigThr.* → SIG_THR_DEF（信号阈值卡 23 键出厂默认）","gates.stressPct/stressCap/ddFreeze/ddReview → P2_GATE_CFG（组合风险闸门）","gates.ddMinDays → P2_DD_CFG.minDays（回撤样本天数）"],"notWired":["plan.* 仅登记建仓计划快照（页面真源仍是内嵌 STRATEGY_SNAP，P1 待搬）","规则三态默认值仍在 index.html 注册表 def（P1 待搬）","单只上限 gates.singleCap 只是兜底，实际取 SIGNALS_CFG.singleCap（⑧-A 可改）"]},"targets":{"tgtAnn":10,"ddBudget":20,"volCap":20,"rf":1.59,"slots":{"base":40,"off":35,"bond":10,"hedge":15}},"sigThr":{"tpStep":10,"tpPeakArm":20,"tpPeakDD":8,"slHard":-10,"addDD1":-20,"addDD2":-30,"valHigh":80,"valLow":30,"cap":100000,"band":25,"gridStep":3,"gridAmt":500,"gridFund":10000,"gridExt":0,"addAmt":20,"postSellLo":10,"postSellWin":90,"slotBand":5,"v11Pct":5,"bkExitN":2,"baseRatio":20,"investMode":"base","bkExitAct":"freeze"},"gates":{"singleCap":20,"stressPct":44.6,"stressCap":20,"ddFreeze":15,"ddReview":20,"ddMinDays":20},"plan":{"totalTarget":50000,"firstInvest":3938,"monthlyNominal":4169,"start":"2026-09-30","buildEnd":"2027-08-31","dripPeriods":12,"baseRatio":20}};
+/* ==== THESIS_JSON_END ==== */
+
   /* ==========================================================
    * 交易信号引擎（v27）：双池 17 条触发器
    * 持仓池 T1-T12（止盈/止损/加仓/仓位节奏）+ 自选池 W1-W5（买入时机）
@@ -4336,7 +4340,7 @@ window.HS_name = function (code) {
     cap: 100000,                                           /* T9 单标的 CAP */
     /* v130 fw2_v130_barbell_v19 T10 半杠铃分组（四档 11 只 · 同步「策略执行」v1.9 含债券档）：底仓/缓冲40 · 进攻/主题35 · 安全垫10 · 对冲15 */
     barbell: {
-      target: { base: 40, off: 35, bond: 10, hedge: 15 },
+      target: /* fw2_v1243_thesis_src：四档目标改读 data/thesis.json → targets.slots（值不变）；改目标请改 JSON 再跑 py _thesis_build.py */ (window.__THESIS_JSON__ && window.__THESIS_JSON__.targets && window.__THESIS_JSON__.targets.slots) || { base: 40, off: 35, bond: 10, hedge: 15 },
       band: 25,                                            /* v1076：R7 再平衡单只超配带（目标市值×(1+25%) 才减配），与回测 cfg.band 默认同值；T10 四档另看 slotBand */
       funds: [
         { code: '022438', name: 'A500', pile: 'base', w: 10, etf: '', inner: '', outerName: '', track: '中证A500' }, /* fw2_v516_a500lk：场内ETF 563360 → 场外联接 022438（华泰柏瑞中证A500ETF联接A·谭弘翔·0.15%+0.05%），场外条目 etf/inner 清空与 001015/020712 同构 */
@@ -4394,13 +4398,21 @@ window.HS_name = function (code) {
     } catch (e) {}
   })();
   var SIG_THR_KEY = 'fw2_sig_thr';
-  var SIG_THR_DEF = {
+  var SIG_THR_DEF = (function () {   /* fw2_v1243_thesis_src：出厂默认改读 data/thesis.json → sigThr（值不变）；
+      真源优先级＝本机 fw2_sig_thr > thesis.json > 下面这份兜底。改值请改 JSON 再跑 py _thesis_build.py */
+    var base = {
     tpStep: 10, tpPeakArm: 20, tpPeakDD: 8, slHard: -10, addDD1: -20, addDD2: -30,
     valHigh: 80, valLow: 30, cap: 100000, band: 25,
     gridStep: 3, gridAmt: 500, gridFund: 10000, gridExt: 0, addAmt: 20,
     postSellLo: 10, postSellWin: 90, slotBand: 5, v11Pct: 5, bkExitN: 2,
     baseRatio: 20, investMode: 'base', bkExitAct: 'freeze'   /* v1189：建仓底仓由 30% 改 20%，定投仍 12 期 */
-  };  var SIG_THR_LIM = {
+    };
+    var f = (window.__THESIS_JSON__ && window.__THESIS_JSON__.sigThr) || null;
+    if (f) Object.keys(f).forEach(function (k) {
+      if (Object.prototype.hasOwnProperty.call(base, k) && f[k] != null && f[k] !== '') base[k] = f[k];
+    });
+    return base;
+  })();  var SIG_THR_LIM = {
     tpStep: [1, 100], tpPeakArm: [0, 300], tpPeakDD: [0, 100], slHard: [-100, 0],
     addDD1: [-100, 0], addDD2: [-100, 0], valHigh: [0, 100], valLow: [0, 100],
     cap: [0, 10000000], band: [0, 50],
@@ -7301,7 +7313,7 @@ function renderHoldRecon() {
       ≤ -20% 只给“减仓评估”，不自动卖、不写交易状态；
    ④ 账本存本机 localStorage（换设备不自动带走），可导出 JSON 留档。
    不伪造历史：基准日之前没有可审计高水位，不从旧快照倒推。 */
-const P2_DD_CFG = { minDays: 20, key: 'fw2_p2_dd_v1', flowKey: 'fw2_p2_dd_flows_v1' };
+const P2_DD_CFG = { minDays: ((window.__THESIS_JSON__ && window.__THESIS_JSON__.gates && isFinite(+window.__THESIS_JSON__.gates.ddMinDays) && +window.__THESIS_JSON__.gates.ddMinDays > 0) ? +window.__THESIS_JSON__.gates.ddMinDays : 20), key: 'fw2_p2_dd_v1', flowKey: 'fw2_p2_dd_flows_v1' };   /* fw2_v1243_thesis_src */
 function _p2Round2(v) { return Math.round((Number(v) || 0) * 100) / 100; }
 function _p2Today() {
   const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
@@ -7544,7 +7556,19 @@ function _p2DdExport(total, date) {
    ②压力拖累：最大单只按 P2-10 的 −44.6% 峰回撤情景，拖累决策权重多少 pp，上限 20pp；接执行，只冻最大单只买入；
    ③实际回撤：需要可审计的历史组合高水位，当前没有；仍只显示「待建立」，不伪造通过/不通过。
    执行层只冻结该最大单只的买入类信号，不拦其他标的、不自动卖、不写交易状态。 */
-const P2_GATE_CFG = { singleCap: (window.SIGNALS_CFG && window.SIGNALS_CFG.singleCap) || 20, stressPct: 44.6, stressCap: 20, ddFreeze: 15, ddReview: 20 };
+const P2_GATE_CFG = (function () {   /* fw2_v1243_thesis_src：风险闸门四项读 data/thesis.json → gates（值不变）；
+      singleCap 仍以 SIGNALS_CFG.singleCap（⑧-A 可改）为准，JSON 只是兜底 */
+    var d = { singleCap: (window.SIGNALS_CFG && window.SIGNALS_CFG.singleCap) || 20,
+      stressPct: 44.6, stressCap: 20, ddFreeze: 15, ddReview: 20 };
+    var g = (window.__THESIS_JSON__ && window.__THESIS_JSON__.gates) || null;
+    if (g) {
+      if (!(window.SIGNALS_CFG && +window.SIGNALS_CFG.singleCap > 0) && +g.singleCap > 0) d.singleCap = +g.singleCap;
+      ['stressPct', 'stressCap', 'ddFreeze', 'ddReview'].forEach(function (k) {
+        if (g[k] != null && isFinite(+g[k])) d[k] = +g[k];
+      });
+    }
+    return d;
+  })();
 
 function holdP2GateData() {
   const r = holdReconData();
@@ -26059,7 +26083,14 @@ function logicRowHtml(r, d) {
      v1058 曾让纲领写回测母版，v1059 撤销该耦合，并把参数页三行恢复为可改（实验值）。
      字段：tgtAnn 目标年化 / ddBudget 回撤预算 / volCap 波动率监控上限 / rf 无风险利率。 */
   var TG_THESIS_KEY = 'fw2_tg_thesis';
-  var TG_THESIS_DEF = { tgtAnn: 10, ddBudget: 20, volCap: 20, rf: 1.59 };
+  var TG_THESIS_DEF = (function () {   /* fw2_v1243_thesis_src：总纲四键读 data/thesis.json → targets（值不变） */
+    var b = { tgtAnn: 10, ddBudget: 20, volCap: 20, rf: 1.59 };
+    var t = (window.__THESIS_JSON__ && window.__THESIS_JSON__.targets) || null;
+    if (t) ['tgtAnn', 'ddBudget', 'volCap', 'rf'].forEach(function (k) {
+      if (t[k] != null && isFinite(+t[k])) b[k] = +t[k];
+    });
+    return b;
+  })();
   function tgThesis() {
     var o = { tgtAnn: TG_THESIS_DEF.tgtAnn, ddBudget: TG_THESIS_DEF.ddBudget, volCap: TG_THESIS_DEF.volCap, rf: TG_THESIS_DEF.rf };
     try {
@@ -26217,6 +26248,105 @@ function logicRowHtml(r, d) {
     }
     return '<div style="margin-top:12px;padding:10px 12px;border:1px solid #E4E4E7;border-radius:10px;background:#fff" id="tgDiscBody">' + tgDiscBody(TG_DISC) + '</div>';
   }
+  /* ==========================================================
+   * fw2_v1243_thesis_src：投资纲领参数真源条（总纲页顶部）
+   * 口径：本机 localStorage > data/thesis.json > index.html 兜底。
+   * 这里只做「看见 + 导出 + 重置本机」，不写回 data/thesis.json（静态页写不了磁盘）。
+   * ========================================================== */
+  function tgSrcEsc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function tgSrcDiff() {
+    var TH = window.__THESIS_JSON__ || {};
+    var out = [];
+    function cmp(storeKey, sec, keys) {
+      var o = null;
+      try { o = JSON.parse(localStorage.getItem(storeKey) || 'null'); } catch (e) { o = null; }
+      if (!o) return;
+      (keys || []).forEach(function (k) {
+        if (o[k] == null) return;
+        var b = (TH[sec] || {})[k];
+        if (b == null) return;
+        if (String(o[k]) !== String(b)) out.push({ store: storeKey, key: k, mine: o[k], file: b });
+      });
+    }
+    cmp('fw2_sig_thr', 'sigThr', Object.keys(TH.sigThr || {}));
+    cmp('fw2_tg_thesis', 'targets', ['tgtAnn', 'ddBudget', 'volCap', 'rf']);
+    return out;
+  }
+
+  function tgSrcBarHtml() {
+    var TH = window.__THESIS_JSON__ || null;
+    if (!TH || !TH.meta) return '';
+    var m = TH.meta, d = tgSrcDiff(), nD = d.length;
+    var chip = nD ? ('本机覆盖 ' + nD + ' 项') : '本机与真源一致';
+    var chipBg = nD ? '#FFF4E5' : '#ECFDF3';
+    var chipFg = nD ? '#B45309' : '#067647';
+    var det = nD ? d.map(function (x) { return x.key + '：本机 ' + x.mine + ' / 真源 ' + x.file; }).join('\n') : '本机 23 项信号阈值 + 4 项目标参数均与真源一致';
+    return '<div id="tgSrcBar" style="background:#fff;border:1px solid #E8E6DF;border-radius:10px;padding:9px 13px;margin-bottom:10px">'
+      + '<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">'
+      + '<b style="font-size:13px;color:#18181B">参数真源 · 投资纲领</b>'
+      + '<span style="font-size:11px;color:#52525B">' + tgSrcEsc(m.source || 'edit_work/data/thesis.json') + ' · ' + tgSrcEsc(m.version || '') + ' · ' + tgSrcEsc(m.updatedAt || '') + '</span>'
+      + '<span title="' + tgSrcEsc(det) + '" style="font-size:10.5px;font-weight:700;color:' + chipFg + ';background:' + chipBg + ';border-radius:999px;padding:1px 8px;cursor:help">' + chip + '</span>'
+      + '</div>'
+      + '<div style="font-size:10.5px;color:#71717A;line-height:1.7;margin-top:3px">'
+      + '生效顺序：<b>本机改动 &gt; 真源文件 &gt; 出厂兜底</b>。改真源＝改 JSON 后跑 <code>py _thesis_build.py</code>；'
+      + '页面里改只写入本机浏览器，换设备不跟随——要留档就点「导出本机参数」拿一份可提交的 thesis.json。</div>'
+      + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px">'
+      + '<button type="button" id="tgSrcExport" style="font-size:11px;padding:3px 10px;border:1px solid #D0D5DD;background:#fff;border-radius:7px;cursor:pointer">导出本机参数</button>'
+      + '<button type="button" id="tgSrcReset" style="font-size:11px;padding:3px 10px;border:1px solid #D0D5DD;background:#fff;border-radius:7px;cursor:pointer">以真源重置本机</button>'
+      + '<span id="tgSrcMsg" style="font-size:10.5px;color:#71717A"></span></div></div>';
+  }
+
+  function tgSrcBind() {
+    var TH = window.__THESIS_JSON__ || null;
+    var msg = function (t) { var el = document.getElementById('tgSrcMsg'); if (el) el.textContent = t; };
+    var be = document.getElementById('tgSrcExport');
+    if (be) be.addEventListener('click', function () {
+      if (!TH) return;
+      var d = tgSrcDiff(), o = { meta: {}, targets: {}, sigThr: {}, gates: {}, plan: {} };
+      o.meta = { name: '投资纲领 · 参数真源', schemaVersion: (TH.meta || {}).schemaVersion || '1.0.0',
+        version: (TH.meta || {}).version || 'v1.0', updatedAt: new Date().toISOString().slice(0, 10),
+        updatedBy: 'page-export', source: 'edit_work/data/thesis.json',
+        precedence: 'localStorage(fw2_sig_thr / fw2_tg_thesis) > 本文件 > index.html 出厂兜底' };
+      o.targets = JSON.parse(JSON.stringify(TH.targets || {}));
+      o.sigThr = JSON.parse(JSON.stringify(TH.sigThr || {}));
+      o.gates = JSON.parse(JSON.stringify(TH.gates || {}));
+      o.plan = JSON.parse(JSON.stringify(TH.plan || {}));
+      d.forEach(function (x) {
+        if (x.store === 'fw2_sig_thr') o.sigThr[x.key] = (typeof o.sigThr[x.key] === 'number') ? +x.mine : x.mine;
+        if (x.store === 'fw2_tg_thesis' && x.key !== 'slots') o.targets[x.key] = +x.mine;
+      });
+      try {
+        var txt = JSON.stringify(o, null, 2);
+        var bl = new Blob(['\ufeff' + txt], { type: 'application/json;charset=utf-8' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(bl);
+        a.download = 'thesis.json';
+        document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+        msg('已导出 thesis.json（' + d.length + ' 项本机覆盖已并入），可直接覆盖 edit_work/data/thesis.json');
+      } catch (e) { msg('导出失败：' + ((e && e.message) || e)); }
+    });
+    var br = document.getElementById('tgSrcReset');
+    if (br) br.addEventListener('click', function () {
+      var d = tgSrcDiff();
+      var tip = d.length
+        ? ('本机有 ' + d.length + ' 项与真源不同：\n' + d.map(function (x) { return '· ' + x.key + ' 本机 ' + x.mine + ' → 真源 ' + x.file; }).join('\n'))
+        : '本机与真源已一致。';
+      if (!window.confirm(tip + '\n\n确认清掉本机覆盖、回到真源取值？\n（只清本机浏览器，不动 data/thesis.json）')) return;
+      try {
+        localStorage.removeItem('fw2_sig_thr');
+        localStorage.removeItem('fw2_tg_thesis');
+        msg('已清本机覆盖，正在重载…');
+        setTimeout(function () { location.reload(); }, 300);
+      } catch (e) { msg('清失败：' + ((e && e.message) || e)); }
+    });
+  }
+
   function renderLogicView() {
     var host = document.getElementById('tg-logic') || document.getElementById('stp-logic'); /* v1056：总纲面板优先 */
     if (!host) return;
@@ -26404,9 +26534,10 @@ function logicRowHtml(r, d) {
     var _btRuleCard = (_btRuleTab && typeof btRuleCardHtml === 'function') ? btRuleCardHtml(_cnCfg || btCfg('plan'), _cnCfg ? { cn: true } : null) : '';
     /* v1066 fw2_v1066_sigthr_view：阈值卡改成总纲内「独立入口 + 独立子视图」，不再挂在页尾；
        sigthr 模式下只渲染阈值卡（八层导航仍在，随时可切回任一层），普通层不再重复出现这张卡。 */
-    host.innerHTML = a + logicStrategySystemHtml() + logicMechHtml() + b + (_sigMode
+    host.innerHTML = tgSrcBarHtml() + a + logicStrategySystemHtml() + logicMechHtml() + b + (_sigMode
       ? (typeof window.sigThrCardHtml === 'function' ? window.sigThrCardHtml(true) : '')
       : (c + _btRuleCard + (_showMeta ? dhtml : '') + evi + poolHost + tgDiscHtml() + (_showMeta ? note : '')));
+    tgSrcBind();
     /* v1056：btCfgHost 已随参数页迁到策略执行，总纲不再渲染参数 */
   }
   /* ⑧ 层二级：准入规则（BT1–BT6） / 回测口径（三 scope 参数） */
