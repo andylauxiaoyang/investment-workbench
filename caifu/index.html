@@ -1828,7 +1828,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 <!-- fw2_v1215_xirr_full_flows（2026-12-15 用户「剩下的工作继续完成」）：TRADE_QUERY 跨日配额恢复后重跑 gen_account_xirr.py，补齐 2018–2026 全量「卖出回银行卡」外部流出（22 笔 → 48 笔，withdraw 156,888.85 → 250,704.66），期初 2025-10-31 账户总资产由 75,267.90 修正为 169,173.75、XIRR 由 +0.52% 修正为 +0.22%（to 2026-12-14 / terminal 20,569.33）。旧值偏低根因：部分年份 trade_list 失败被旧写法 `or {}` 吞成 0 笔（v1211 已加 _call_fail guard，本次 0 失败）。只换内嵌快照，不动 XIRR 求解公式（二分 300 次）、不动现金流判定（充值=流入、取现+卖出回银行卡=流出）。 --><!-- fw2_v1216_data_refresh: 2026-12-15 全量数据刷新（fund 净值到 12-14 / 宏观到 12-15），仅升版记痕 -->
 <!-- fw2_v1218_amt_intraday_quarantine · 2026-12-18 · 成交额日序列不再落当日未结算盘中值（15:35 前摘除，跨日钉死根因）；check_hold_consistency C 项承认账户侧 holding_list≠holding_total 的小额轧差（≤50 元，逐字标注金额）；_rebuild_amt_raw 取数重试 3→8 次（东财 push2his 大响应偶发 RST） -->
 <!-- fw2_v1217_xirr_refresh: 2026-12-15 数据刷新后 XIRR 期末对齐账户总资产 20,647.81（to=2026-12-15） -->
-<span id="verBadge" class="ver-badge">v1233</span><!-- fw2_v1233_t10_order（2026-12-25 用户「继续」，承接 2026-12-24「T10 升实盘」后的落地提问：让四档失衡不只出提示、还能给出具体调仓单）：
+<span id="verBadge" class="ver-badge">v1234</span><!-- fw2_v1234_t10_prefill（2026-12-25 用户「需要」——把 T10 调仓单接到一键预填）：页面侧只做两件事，不做「页面直接下单」的假承诺（GitHub Pages 上的浏览器调不到本机 ttskill CLI）。①调仓单卡新增第二个按钮「复制买入预填清单」，与 _trade_entry_v2_t10.py 的 PLAN 同格式（`代码 名称 整数金额`），便于与脚本/App 逐行对账；文本存 IIFE 内 `REBAL_BUY_TXT`，复用同一入口 window.rebalOrderCopy，按按钮 data-kind="buy" 选文本，**不新增全局键**（check_globals 仍 286）。②脚注新增「买入侧可预填 / 卖出侧必须手动赎回」段落，写明脚本名、授权锁 3,773 元、快照会作废、赎回款到账后再买。**脚本侧（不在 index.html）**：新增 edit_work/_trade_entry_v2_t10.py（PLAN 锁 5 笔 3,773，默认 dry-run，--open 显式）+ _audit_trade_entry_v2.py（41 项硬卡，含 AST 断言 build_input 不引用 SELL_PLAN、intent 只有 purchase）；AGENTS.md 登记「2026-12-25 T10 买入侧授权（C）」；PIPELINES 新增 P7b。**边界**：卖出侧（012920/160422/020712/016452/000912）只打印不预填——open_h5 只支持 purchase，赎回由用户在 App 手动完成；本卡仍不下单、不写执行状态、不改持仓台账。 --><!-- fw2_v1233_t10_order（2026-12-25 用户「继续」，承接 2026-12-24「T10 升实盘」后的落地提问：让四档失衡不只出提示、还能给出具体调仓单）：
 ①单源：把 barbellActual 内部的逐只取价/汇总抽成 `barbellPerFund()`（per[] 逐只 code/name/pile/w/mv/px/qty + pileMv + tot + cfg），barbellActual 改为调用它并保持返回结构与取价链逐位不变（preclose→price→fund-daily nav→cost）；任何要逐只金额的地方只从这里取，禁止再写第二套。
 ②新卡：策略执行·杠铃资产配置「四桶目标 vs 实际」之后新增「T10 杠铃再平衡（四档失衡）· 调仓单」（rebalOrderHtml），门槛与 T10 完全一致（|结构占比−目标| ≥ 纲领 slotBand，默认 5pp），不另设阈值：
    - 卖出＝超配档按档内各只市值占比分摊；买入＝低配档按该档现有市值占比分摊，该档零持仓时按配置权重（w）新开仓；
@@ -34339,6 +34339,10 @@ function brakeCardHtml(opts) {
      边界：只读清单，不下单、不写「执行」状态、不动持仓/台账/交易闸门；门槛与 T10 完全一致（|偏离| ≥ 纲领 slotBand，默认 5pp），不另设阈值。 */
   /* v1233：调仓单纯文本暂存（同一 IIFE 内 rebalOrderHtml 写、rebalOrderCopy 读），不挂 window。 */
   var REBAL_ORDER_TXT = '';
+  /* fw2_v1234_t10_prefill：买入侧预填清单文本（供「复制买入预填清单」按钮），
+     口径与 edit_work/_trade_entry_v2_t10.py 的 PLAN 对齐——脚本里的金额是 2026-12-25 快照，
+     页面这里是逐次现算；两者不一致时以脚本 lockdown 的 3,773 为准去核对，不要改脚本追新值。 */
+  var REBAL_BUY_TXT = '';
   function rebalOrderHtml() {
     var act = (typeof barbellActual === 'function') ? barbellActual() : null;
     var det = (typeof barbellPerFund === 'function') ? barbellPerFund() : null;
@@ -34443,6 +34447,13 @@ function brakeCardHtml(opts) {
     if (buyRaw.length) { txt.push('【买入】'); buyRaw.forEach(function (r) { txt.push('  ' + r.code + ' ' + r.name + ' ' + money(r.amt) + (r.px > 0 ? ' ≈' + Math.round(r.amt / r.px) + '份' : '') + (r.note.indexOf('新开仓') >= 0 ? '（新开仓）' : '')); }); }
     txt.push('注：档间等额移动，不占账户现金；份额按最新净值折算、执行时以各基金最小申购额与 1 份取整为准。本清单未下单。');
     try { REBAL_ORDER_TXT = txt.join('\n'); } catch (e) {}
+    /* fw2_v1234_t10_prefill：买入侧纯文本（代码 + 整数金额），与 _trade_entry_v2_t10.py 的 PLAN 逐行可比；
+       金额取整不取小数，正是因为脚本 normalizeAmount 只收正十进制数字串，便于人工逐项对账。 */
+    var btxt = ['T10 杠铃再平衡（四档失衡）· 买入侧预填清单（只读 · 未下单）',
+      '数据截至 ' + ((state._pfAt || '').slice(0, 10) || '—') + ' · 买入合计 ' + money(B) + '（与卖出侧等额）'];
+    buyRaw.forEach(function (r) { btxt.push(r.code + ' ' + r.name + ' ' + String(Math.round(r.amt))); });
+    btxt.push('注：先在天天基金 App 手动赎回卖出侧 5 笔，赎回款到账后再执行买入；金额仅为预填，页面可改。本清单未下单。');
+    try { REBAL_BUY_TXT = btxt.join('\n'); } catch (e) {}
     return '<div class="bucket-bk" id="rebalOrderCard">'
       + '<div class="bk-hd"><h4>T10 杠铃再平衡（四档失衡）· 调仓单</h4><span class="bk-badge">' + (overN ? '需调仓 ' + overN + ' 档' : '在带内 · 无动作') + '</span></div>'
       + '<div class="bk-sum">四档内实际合计 <b>' + money(tot) + '</b> · 偏离带 <b>±' + band + 'pp</b>（取自投资纲领「四档偏离带」）；'
@@ -34453,18 +34464,22 @@ function brakeCardHtml(opts) {
       + '<tbody>' + body + '</tbody></table></div>'
       + '<details style="margin-top:6px"><summary style="cursor:pointer;font-size:11px;color:var(--slate-500,#64748B)">展开：四档偏离明细（结构占比 / 目标 / 偏离 / 市值）</summary>'
       + '<div class="rk-wrap"><table class="rk-tbl rk-sub"><thead><tr><th>四档</th><th>实际占比</th><th>目标</th><th>偏离</th><th>市值</th><th>动作</th></tr></thead><tbody>' + devRows + '</tbody></table></div></details>'
-      + '<div style="margin-top:7px"><button type="button" class="th-toggle" onclick="window.rebalOrderCopy(this)">复制清单</button></div>'
+      + '<div style="margin-top:7px"><button type="button" class="th-toggle" onclick="window.rebalOrderCopy(this)">复制清单</button>'
+      + ' <button type="button" class="th-toggle" data-kind="buy" onclick="window.rebalOrderCopy(this)">复制买入预填清单</button></div>'
       + '<p class="bk-note">口径：与「四桶目标 vs 实际」卡同一份逐只计算（barbellPerFund，2026-12-25 v1233 起单源），占比分母＝四档内合计、不含计划外标的/在途/账户现金；份额＝金额 ÷ 参考净值（参考净值取该只持仓取价链 preclose→price→fund-daily 净值），执行时按 1 份取整并受各基金最小申购额约束。'
       + '<b>「安全垫」档包含货币基金（如 000912 活期宝），该档超配时清单里的卖出＝赎回货币基金</b>；「对冲」档当前只有黄金 000307，补入即加黄金，若不想加黄金可改配 10 年国债基金，但那就偏离了纲领登记的四档标的，需先在投资纲领改配置再重算。'
       + (outsideCodes.length ? '计划外持仓 <b>' + outsideCodes.length + ' 只（' + outsideCodes.join(' / ') + '）</b>未登记在四档标的里，<b>不参与本次调仓</b>（现金口径也不动）；要纳入就先在投资纲领改「杠铃四档标的」，回来重算。' : '')
       + (ratioNote ? '<b>' + ratioNote + '</b>' : '')
+      + ' <b>买入侧可预填：</b>本机跑「edit_work/_trade_entry_v2_t10.py --open」（2026-12-25 授权锁 5 笔合计 ¥3,773，走本机天天基金登录态打开买入 H5 并预填，页面仍可改、仍由你确认）；<b>卖出侧 5 笔必须你在 App 手动赎回</b>——该入口只支持申购、不碰赎回；赎回款到账后再买，否则会占用额外现金。脚本金额是当日快照，页面清单变了就作废、须重新授权。'
       + ' 本卡只出清单：不下单、不写「执行」状态、不改持仓与台账；实际买卖请在天天基金 App 手动完成。T10 在 2026-12-24 已升为实盘生效（v1232），一键关＝⑧ 参数取消「T10 杠铃再平衡·四档」。</p>'
       + '</div>';
   }
   /* fw2_v1233_t10_order：复制调仓单纯文本。clipboard 需安全上下文（https / localhost），
      本地 file:// 走 textarea+execCommand 兜底；两者都失败时明确提示，不静默。 */
   window.rebalOrderCopy = function (btn) {
-    var txt = REBAL_ORDER_TXT || '';
+    /* fw2_v1234_t10_prefill：同一个入口按按钮 data-kind 选文本（买/全单），不新增全局键 */
+    var isBuy = !!(btn && btn.getAttribute && btn.getAttribute('data-kind') === 'buy');
+    var txt = (isBuy ? REBAL_BUY_TXT : REBAL_ORDER_TXT) || '';
     if (!txt) return;
     var done = function (ok) {
       if (!btn) return;
