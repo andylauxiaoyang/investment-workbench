@@ -1208,20 +1208,47 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .bucket-bk .rk-tbl.rk-act th:nth-child(2),
 .bucket-bk .rk-tbl.rk-act th:nth-child(3) { padding-left:8px; }
 .bucket-bk .rk-tbl.rk-act td:nth-child(1) .why-k { color:var(--muted,#667085); font-weight:400; }
+/* fw2_v1238_merge_order：合并清单（方向/档位/基金/金额/参考净值/≈份额/依据与理由）——7 列，
+   理由列要放两段长句，故把「基金」收一点、「理由」放到 35%，并解除胶 2/3 列与 7 列的 nowrap 省略号。 */
+.bucket-bk .rk-tbl.rk-merge th:nth-child(1) { width:6%; }
+.bucket-bk .rk-tbl.rk-merge th:nth-child(2) { width:9%; }
+.bucket-bk .rk-tbl.rk-merge th:nth-child(3) { width:21%; }
+.bucket-bk .rk-tbl.rk-merge th:nth-child(4) { width:10%; }
+.bucket-bk .rk-tbl.rk-merge th:nth-child(5) { width:9%; }
+.bucket-bk .rk-tbl.rk-merge th:nth-child(6) { width:10%; }
+.bucket-bk .rk-tbl.rk-merge th:nth-child(7) { width:35%; text-align:left; }
+.bucket-bk .rk-tbl.rk-merge td:nth-child(3) { white-space:normal; overflow:visible; text-overflow:clip; word-break:break-word; line-height:1.5; }
+.bucket-bk .rk-tbl.rk-merge td:nth-child(6) { white-space:nowrap; }
+.bucket-bk .rk-tbl.rk-merge td:nth-child(7) { line-height:1.5; font-size:10.5px; }
+/* 合计行（tr.total）的「卖出 ¥x / 买入 ¥y」是 colspan 单元格，538 下 140px 内容挤进 133px 会溢出 7px；
+   允许它换行即可（宽屏仍单行，只是不再 nowrap 强制）。 */
+.bucket-bk .rk-tbl.rk-merge tr.total td { white-space: normal; }
+/* fw2_v1238_merge_order：窄屏（538 实测）合并清单里的 700px 宽表会把 #sigBody 的 flex 子项撑到 730px，
+   整块右侧被 .scroll-area 裁掉且滑不动（docW 仍等于 innerW，看不出横溢）。只给清单这一个 pane 放开 min-width，
+   让 .rk-wrap（overflow-x:auto）自己横滚；其余 pane 不动。 */
+#sigBody > div[data-sigpane="order"] { min-width: 0; width: 100%; max-width: 100%; }
+#sigBody > div[data-sigpane="order"] > div { min-width: 0; max-width: 100%; }
+/* 窄屏（<900px）表格只能卡内横滚，给一句提示；宽屏隐藏。 */
+.rk-narrow-hint { display:none; }
+@media (max-width:900px) { .rk-narrow-hint { display:block; margin:0 0 4px; font-size:10.5px; color:var(--slate-500,#64748B); } }
 .bucket-bk .rk-tbl tr.grp td { background:var(--panel-2,#F8FAFC); font-weight:700; color:var(--text,#101828); }
 .bucket-bk .rk-tbl tr.total td { font-weight:700; color:var(--text,#101828); border-bottom:0; }
-.bucket-bk .rk-tbl.rk-sub th:nth-child(1) { width:20%; }
-.bucket-bk .rk-tbl.rk-sub th:nth-child(2) { width:15%; }
-.bucket-bk .rk-tbl.rk-sub th:nth-child(3) { width:12%; }
-.bucket-bk .rk-tbl.rk-sub th:nth-child(4) { width:13%; }
-.bucket-bk .rk-tbl.rk-sub th:nth-child(5) { width:16%; }
-.bucket-bk .rk-tbl.rk-sub th:nth-child(6) { width:24%; }
-.bucket-bk .rk-tbl.rk-sub th:nth-child(6), .bucket-bk .rk-tbl.rk-sub td:nth-child(6) { text-align:left; }
-/* 明细表 6 列：除首列与「动作」列外全部右对齐（覆盖主表第 2/3 列的左对齐规则，特异性更高） */
+.bucket-bk .rk-tbl.rk-sub th:nth-child(1) { width:18%; }
+.bucket-bk .rk-tbl.rk-sub th:nth-child(2) { width:11%; }
+.bucket-bk .rk-tbl.rk-sub th:nth-child(3) { width:11%; }
+.bucket-bk .rk-tbl.rk-sub th:nth-child(4) { width:9%; }
+.bucket-bk .rk-tbl.rk-sub th:nth-child(5) { width:11%; }
+.bucket-bk .rk-tbl.rk-sub th:nth-child(6) { width:13%; }
+/* fw2_v1238_merge_order：明细表由 6 列扩到 7 列（四档/动作前/动作后/目标/偏离/市值/动作），重新分配宽度，
+   否则沿用 6 列宽度会让最后一列被表外挤出（v505d 列错位同型风险）。 */
+.bucket-bk .rk-tbl.rk-sub th:nth-child(7) { width:27%; }
+.bucket-bk .rk-tbl.rk-sub th:nth-child(7), .bucket-bk .rk-tbl.rk-sub td:nth-child(7) { text-align:left; }
+/* 明细表 7 列：除首列与「动作」列外全部右对齐（覆盖主表第 2/3 列的左对齐规则，特异性更高） */
 .bucket-bk .rk-tbl.rk-sub th:nth-child(2), .bucket-bk .rk-tbl.rk-sub td:nth-child(2),
 .bucket-bk .rk-tbl.rk-sub th:nth-child(3), .bucket-bk .rk-tbl.rk-sub td:nth-child(3),
 .bucket-bk .rk-tbl.rk-sub th:nth-child(4), .bucket-bk .rk-tbl.rk-sub td:nth-child(4),
-.bucket-bk .rk-tbl.rk-sub th:nth-child(5), .bucket-bk .rk-tbl.rk-sub td:nth-child(5) { text-align:right; }
+.bucket-bk .rk-tbl.rk-sub th:nth-child(5), .bucket-bk .rk-tbl.rk-sub td:nth-child(5),
+.bucket-bk .rk-tbl.rk-sub th:nth-child(6), .bucket-bk .rk-tbl.rk-sub td:nth-child(6) { text-align:right; }
 .bucket-bk .rk-tbl td.s { color:#A32D2D; font-weight:700; }
 .bucket-bk .rk-tbl td.b { color:#12693A; font-weight:700; }
 
@@ -1852,7 +1879,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 <!-- fw2_v1215_xirr_full_flows（2026-12-15 用户「剩下的工作继续完成」）：TRADE_QUERY 跨日配额恢复后重跑 gen_account_xirr.py，补齐 2018–2026 全量「卖出回银行卡」外部流出（22 笔 → 48 笔，withdraw 156,888.85 → 250,704.66），期初 2025-10-31 账户总资产由 75,267.90 修正为 169,173.75、XIRR 由 +0.52% 修正为 +0.22%（to 2026-12-14 / terminal 20,569.33）。旧值偏低根因：部分年份 trade_list 失败被旧写法 `or {}` 吞成 0 笔（v1211 已加 _call_fail guard，本次 0 失败）。只换内嵌快照，不动 XIRR 求解公式（二分 300 次）、不动现金流判定（充值=流入、取现+卖出回银行卡=流出）。 --><!-- fw2_v1216_data_refresh: 2026-12-15 全量数据刷新（fund 净值到 12-14 / 宏观到 12-15），仅升版记痕 -->
 <!-- fw2_v1218_amt_intraday_quarantine · 2026-12-18 · 成交额日序列不再落当日未结算盘中值（15:35 前摘除，跨日钉死根因）；check_hold_consistency C 项承认账户侧 holding_list≠holding_total 的小额轧差（≤50 元，逐字标注金额）；_rebuild_amt_raw 取数重试 3→8 次（东财 push2his 大响应偶发 RST） -->
 <!-- fw2_v1217_xirr_refresh: 2026-12-15 数据刷新后 XIRR 期末对齐账户总资产 20,647.81（to=2026-12-15） -->
-<span id="verBadge" class="ver-badge">v1237</span><!-- fw2_v1237_sig_order（2026-12-25 用户「交易清单是不是放在交易信号里比较好？放信号效率前面，点击交易信号直接显示清单」＋「新的交易清单要包含持仓信号里需要执行的信号」，选方案 A）：①撤掉 v1236 在「策略执行」里的 data-st="order" 页签与 #stp-order 面板，9 个 tab 复原（清单只留一处，不再双份维护）；②「交易信号」内层新增第一颗 data-sigtab="order"「交易清单」并设为默认落点（_sigTab='order'；fw2_sig_tab_v1 只写不读，故每次进来都先看清单，不记忆上次）；③清单页上半＝持仓信号「行动」档逐只动作表（信号代码＋中文名／基金／行动方案／数据日，排除 T10 汇总行），下半＝原 T10 四档再平衡调仓单（rebalOrderHtml 本体未改）；④同码冲突（标的级要卖、再平衡要买）只提示红字、不改金额，保住与 _trade_entry_v2_t10.py 的逐行对账；⑤「复制清单」文本合并两块。仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1236_order_module（2026-12-25 用户「交易清单单独设置模块，放在杠铃资产配置前面」）：T10 四档再平衡调仓单从「杠铃资产配置」里的一张卡，升为「策略执行」的独立子页签。①#stratTabs 在「杠铃资产配置」前插入 data-st="order"「交易清单」按钮（默认 active 仍在 alloc，首屏不变）；②新增 #stp-order 面板（排在 stp-alloc 之前）；③__stratActiveTab 白名单加 order、__stratPaneRender 加 order 分支（未就绪 400ms 重试，同 dd/v11）、switchStratTab 的重绘名单加 order；④stratHeadInfo 加 order 分支（状态头显示「交易清单 · T10 四档再平衡」+ 偏离带/四档目标/四档内合计）；⑤renderStratAlloc 拼装去掉 rebalOrderHtml()。清单本体、调仓理由列、两个复制按钮、口径脚注一律未改，只换渲染位置；仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1235_rebal_why（2026-12-25 用户「清单内加上卖出，买入理由」）：调仓单表第 7 列由「说明」改为「调仓理由」，两行——第一行＝该档为什么动（结构占比 vs 目标 → 偏离 pp ＋ 该档本次需调金额，收缩时隐去金额），第二行＝为什么动这一只（档内当前市值占比 ＋ 本次金额占它自身市值的百分比，卖出另给「卖后余 %」；新开仓档给配置权 w）。数据全部取自 barbellPerFund 的 mv/qty/px 与目标权重现算，未写死数字；CSS 仅对第 7 列解除 nowrap+省略号并给 why-k 灰字，列宽 7/10/27/11/10/10/25（原 7/11/28/12/11/11/20），min-width 620→700。「复制清单」文本每行追加「｜理由」；「复制买入预填清单」保持「代码 名称 整数金额」纯净格式不变（脚本逐行对账依赖它）。未动：算法（偏离门槛 slotBand、档内市值占比分摊、两侧等比收缩）、金额口径、买卖合计、取价链、下单边界。 --><!-- fw2_v1234_t10_prefill（2026-12-25 用户「需要」——把 T10 调仓单接到一键预填）：页面侧只做两件事，不做「页面直接下单」的假承诺（GitHub Pages 上的浏览器调不到本机 ttskill CLI）。①调仓单卡新增第二个按钮「复制买入预填清单」，与 _trade_entry_v2_t10.py 的 PLAN 同格式（`代码 名称 整数金额`），便于与脚本/App 逐行对账；文本存 IIFE 内 `REBAL_BUY_TXT`，复用同一入口 window.rebalOrderCopy，按按钮 data-kind="buy" 选文本，**不新增全局键**（check_globals 仍 286）。②脚注新增「买入侧可预填 / 卖出侧必须手动赎回」段落，写明脚本名、授权锁 3,773 元、快照会作废、赎回款到账后再买。**脚本侧（不在 index.html）**：新增 edit_work/_trade_entry_v2_t10.py（PLAN 锁 5 笔 3,773，默认 dry-run，--open 显式）+ _audit_trade_entry_v2.py（41 项硬卡，含 AST 断言 build_input 不引用 SELL_PLAN、intent 只有 purchase）；AGENTS.md 登记「2026-12-25 T10 买入侧授权（C）」；PIPELINES 新增 P7b。**边界**：卖出侧（012920/160422/020712/016452/000912）只打印不预填——open_h5 只支持 purchase，赎回由用户在 App 手动完成；本卡仍不下单、不写执行状态、不改持仓台账。 --><!-- fw2_v1233_t10_order（2026-12-25 用户「继续」，承接 2026-12-24「T10 升实盘」后的落地提问：让四档失衡不只出提示、还能给出具体调仓单）：
+<span id="verBadge" class="ver-badge">v1238</span><!-- fw2_v1238_merge_order（2026-12-25 用户「持仓信号 · 需要执行的动作和 T10 杠铃再平衡（四档失衡）· 调仓单需要合并成一个表格，本质上都是需要交易的清单，只是调仓原因不一样，并且杠铃配置需要结合持仓信号需要执行的动作后做再平衡」）：①一张表替代 v1237 的上下两块——新函数 mergedOrderHtml(rows) 成为 window.rebalOrderCardHtml 的唯一实现，v1237 的「上半标的级动作表」不再单独渲染（卡内 #sigActCard 只作容器）；列＝方向/档位/基金/金额/参考净值/≈份额/依据与理由，先卖段（标的级 → 四档超配减仓）后买段（标的级网格 → 四档低配补入），同一只同向合并成一行、金额相加、理由两段（①标的级/档位 ②量级与口径）。②再平衡改「结合标的级动作后重算」：先把逐只动作折成动作后市值（全出→0、减仓按「减1/4」等比例或方案里的 ¥金额、网格买入按「网格买入 ¥N/档」加回、拦截不新增买入、条件式未达价不预扣），再用它算四档占比与偏离；分母仍取动作前四档内合计（卖出所得是现金、随后补回档内，缩小分母会让占比凭空变大）。③买入侧排除「标的级要卖」与「拦截」的标的（止损的钱不买回同一只），缺口由档内其余标的按动作后市值占比承接；买入金额优先用标的级卖出所得支付、不足才动超配档（只减到够付，剩余超配留档并写明）。④明细表由 6 列扩 7 列（动作前/动作后占比对照），CSS 新增 .rk-merge 列宽 6/9/22/10/9/9/35 与 .rk-sub 7 列重分配（防止 v505d 型列错位）。⑤旧口径 rebalOrderHtml() 保留但不再渲染；「复制清单」不再重复前置 __sigOrderTxt（合并文本已含标的级段）。⑥金额与 _trade_entry_v2_t10.py 的 5 笔 ¥3,773 授权快照已不一致，脚注写明「须重新授权锁新金额」，脚本常量未改。仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1237_sig_order（2026-12-25 用户「交易清单是不是放在交易信号里比较好？放信号效率前面，点击交易信号直接显示清单」＋「新的交易清单要包含持仓信号里需要执行的信号」，选方案 A）：①撤掉 v1236 在「策略执行」里的 data-st="order" 页签与 #stp-order 面板，9 个 tab 复原（清单只留一处，不再双份维护）；②「交易信号」内层新增第一颗 data-sigtab="order"「交易清单」并设为默认落点（_sigTab='order'；fw2_sig_tab_v1 只写不读，故每次进来都先看清单，不记忆上次）；③清单页上半＝持仓信号「行动」档逐只动作表（信号代码＋中文名／基金／行动方案／数据日，排除 T10 汇总行），下半＝原 T10 四档再平衡调仓单（rebalOrderHtml 本体未改）【已由 v1238 合并为一张表】；④同码冲突（标的级要卖、再平衡要买）只提示红字、不改金额，保住与 _trade_entry_v2_t10.py 的逐行对账；⑤「复制清单」文本合并两块。仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1236_order_module（2026-12-25 用户「交易清单单独设置模块，放在杠铃资产配置前面」）：T10 四档再平衡调仓单从「杠铃资产配置」里的一张卡，升为「策略执行」的独立子页签。①#stratTabs 在「杠铃资产配置」前插入 data-st="order"「交易清单」按钮（默认 active 仍在 alloc，首屏不变）；②新增 #stp-order 面板（排在 stp-alloc 之前）；③__stratActiveTab 白名单加 order、__stratPaneRender 加 order 分支（未就绪 400ms 重试，同 dd/v11）、switchStratTab 的重绘名单加 order；④stratHeadInfo 加 order 分支（状态头显示「交易清单 · T10 四档再平衡」+ 偏离带/四档目标/四档内合计）；⑤renderStratAlloc 拼装去掉 rebalOrderHtml()。清单本体、调仓理由列、两个复制按钮、口径脚注一律未改，只换渲染位置；仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1235_rebal_why（2026-12-25 用户「清单内加上卖出，买入理由」）：调仓单表第 7 列由「说明」改为「调仓理由」，两行——第一行＝该档为什么动（结构占比 vs 目标 → 偏离 pp ＋ 该档本次需调金额，收缩时隐去金额），第二行＝为什么动这一只（档内当前市值占比 ＋ 本次金额占它自身市值的百分比，卖出另给「卖后余 %」；新开仓档给配置权 w）。数据全部取自 barbellPerFund 的 mv/qty/px 与目标权重现算，未写死数字；CSS 仅对第 7 列解除 nowrap+省略号并给 why-k 灰字，列宽 7/10/27/11/10/10/25（原 7/11/28/12/11/11/20），min-width 620→700。「复制清单」文本每行追加「｜理由」；「复制买入预填清单」保持「代码 名称 整数金额」纯净格式不变（脚本逐行对账依赖它）。未动：算法（偏离门槛 slotBand、档内市值占比分摊、两侧等比收缩）、金额口径、买卖合计、取价链、下单边界。 --><!-- fw2_v1234_t10_prefill（2026-12-25 用户「需要」——把 T10 调仓单接到一键预填）：页面侧只做两件事，不做「页面直接下单」的假承诺（GitHub Pages 上的浏览器调不到本机 ttskill CLI）。①调仓单卡新增第二个按钮「复制买入预填清单」，与 _trade_entry_v2_t10.py 的 PLAN 同格式（`代码 名称 整数金额`），便于与脚本/App 逐行对账；文本存 IIFE 内 `REBAL_BUY_TXT`，复用同一入口 window.rebalOrderCopy，按按钮 data-kind="buy" 选文本，**不新增全局键**（check_globals 仍 286）。②脚注新增「买入侧可预填 / 卖出侧必须手动赎回」段落，写明脚本名、授权锁 3,773 元、快照会作废、赎回款到账后再买。**脚本侧（不在 index.html）**：新增 edit_work/_trade_entry_v2_t10.py（PLAN 锁 5 笔 3,773，默认 dry-run，--open 显式）+ _audit_trade_entry_v2.py（41 项硬卡，含 AST 断言 build_input 不引用 SELL_PLAN、intent 只有 purchase）；AGENTS.md 登记「2026-12-25 T10 买入侧授权（C）」；PIPELINES 新增 P7b。**边界**：卖出侧（012920/160422/020712/016452/000912）只打印不预填——open_h5 只支持 purchase，赎回由用户在 App 手动完成；本卡仍不下单、不写执行状态、不改持仓台账。 --><!-- fw2_v1233_t10_order（2026-12-25 用户「继续」，承接 2026-12-24「T10 升实盘」后的落地提问：让四档失衡不只出提示、还能给出具体调仓单）：
 ①单源：把 barbellActual 内部的逐只取价/汇总抽成 `barbellPerFund()`（per[] 逐只 code/name/pile/w/mv/px/qty + pileMv + tot + cfg），barbellActual 改为调用它并保持返回结构与取价链逐位不变（preclose→price→fund-daily nav→cost）；任何要逐只金额的地方只从这里取，禁止再写第二套。
 ②新卡：策略执行·杠铃资产配置「四桶目标 vs 实际」之后新增「T10 杠铃再平衡（四档失衡）· 调仓单」（rebalOrderHtml），门槛与 T10 完全一致（|结构占比−目标| ≥ 纲领 slotBand，默认 5pp），不另设阈值：
    - 卖出＝超配档按档内各只市值占比分摊；买入＝低配档按该档现有市值占比分摊，该档零持仓时按配置权重（w）新开仓；
@@ -20485,9 +20512,10 @@ function renderSignalDash() {
       + ' <button type="button" onclick="try{document.querySelector(&quot;#nav [data-view=tg]&quot;).click();setTimeout(function(){try{window.logicGo(&quot;sigthr&quot;)}catch(e){}},60)}catch(e){};return false" style="cursor:pointer;font-size:11px;padding:2px 8px;border-radius:6px;border:1px solid #D4D4D8;background:#fff;color:#3F3F46;margin-left:4px">去投资总纲改阈值 →</button></div>';
     var _v11MoveLine = '<div class="dc-note" style="margin:0 0 8px;padding:7px 10px;border:1px solid #E8E6DF;border-left:3px solid #B45309;border-radius:8px;background:#FDFCF8;font-size:11px;line-height:1.7;color:#52525B">'
       + '<b style="color:#18181B">V11 赔率狙击已移至「策略执行 → V11 赔率狙击」</b>——它有自己的资金池、单注上限、3×ATR 止损与吊灯退出，属策略本体，不是一条筛选提示；本页不再列 V11 赔率狙击的逐只执行行，扫描与执行都在策略页。</div>';
-    /* fw2_v1237_sig_order：交易清单 = ①持仓信号「行动」档逐只动作（需要执行的信号）+ ②T10 四档再平衡调仓单。
-       两块口径不同、互不抵消：①来自 signalEvalAll 逐只判定（阈值＝投资纲领「信号阈值」），②来自四档偏离带。
-       同码冲突（①要卖、②要买）只提示红字，不改②的金额与条数——否则会破坏与 _trade_entry_v2_t10.py 的逐行对账。 */
+    /* fw2_v1238_merge_order：交易清单 = ①持仓信号「行动」档逐只动作（需要执行的信号）+ ②T10 四档再平衡，
+       合并成一张表（v1237 是上下两块）。口径：①来自 signalEvalAll 逐只判定（阈值＝投资纲领「信号阈值」），
+       ②来自四档偏离带；v1238 起②用①的「动作后市值」重算，买入侧排除①里要卖的标的，
+       所以同一只不再出现「①要卖、②要买」的并列冲突（消解结果写在卡内脚注）。 */
     const sigOrderPaneHtml = function () {
       const _dirOf = function (p) {
         const s = String(p || '');
@@ -20535,7 +20563,9 @@ function renderSignalDash() {
       const _inner = acts.filter(function (a) { return a.hasSell && a.hasBuy; });
       let cardHtml = '', buyCodes = [];
       try {
-        const o = (typeof window.rebalOrderCardHtml === 'function') ? window.rebalOrderCardHtml() : { html: '', buy: [], sell: [] };
+        /* fw2_v1238_merge_order：把「行动档」逐条原始行交给合并表（它要用信号文本解析动作金额、
+           再按动作后市值重算四档），一张表输出，不再分上下两张。 */
+        const o = (typeof window.rebalOrderCardHtml === 'function') ? window.rebalOrderCardHtml(_raw) : { html: '', buy: [], sell: [] };
         cardHtml = o.html || ''; buyCodes = o.buy || [];
       } catch (e) { cardHtml = ''; }
       const ready = !!cardHtml;
@@ -20543,48 +20573,25 @@ function renderSignalDash() {
       let _band = 5;
       try { const _ba = (typeof barbellActual === 'function') ? barbellActual() : null; if (_ba && Number(_ba.slotBand)) _band = Number(_ba.slotBand); } catch (e) {}
       let h = '';
-      h += '<div class="bucket-bk" id="sigActCard"><div class="bk-hd"><h4>持仓信号 · 需要执行的动作</h4>'
-        + '<span class="bk-badge">' + (acts.length ? '行动 ' + _raw.length + ' 条 / ' + acts.length + ' 只' : '无行动档') + '</span></div>'
-        + '<div class="bk-sum">来自「持仓信号」的<b>行动档</b>（阈值取投资纲领「信号阈值」）；只列<b>需要执行</b>的，接近 / 观察不在此。T10 杠铃四档汇总行不重复列——它就是下面那张再平衡单。</div>';
-      if (!acts.length) {
-        h += '<div class="dc-note" style="margin:6px 0 0">本轮持仓信号没有行动档（全部接近 / 观察 / 已按总纲关闭），不需要逐只操作。</div>';
-      } else {
-        h += '<div class="rk-wrap"><table class="rk-tbl rk-act"><colgroup><col><col><col><col><col></colgroup>'
-          + '<thead><tr><th>方向</th><th>信号</th><th>基金</th><th>行动方案（怎么做 · 量）</th><th>数据日</th></tr></thead><tbody>'
-          + acts.map(function (a) {
-              return '<tr><td class="' + (a.dir === 'sell' ? 's' : (a.dir === 'buy' ? 'b' : '')) + '">' + _DIRTXT[a.dir]
-                + (a.hasSell && a.hasBuy ? '<div class="why-k">含买入</div>' : '') + '</td>'
-                + '<td style="white-space:pre-line;line-height:1.7">' + esc(a.sig || '—') + '</td>'
-                + '<td>' + esc(a.name) + '（' + esc(a.code) + '）</td>'
-                + '<td style="white-space:pre-line;line-height:1.7;text-align:left">' + esc(a.plan || '—') + '</td>'
-                + '<td>' + esc(a.dd || '—') + '</td></tr>';
-            }).join('')
-          + '</tbody></table></div>'
-          + '<p class="bk-note">这里是「哪只、什么方向、怎么做」，金额多写在行动方案文本里；精确到份额以各基金最小申购额与你实际持仓为准。同一只命中多条时方向取最需要动手的那个、方案逐条列出。<b>本表随持仓 / 净值重算，不是固定清单</b>。</p>';
-      }
-      h += '</div>'; /* 关闭 #sigActCard（上半卡）——下半的 T10 再平衡单必须是它的兄弟节点，不能嵌进来 */
-      if (_conf.length) {
-        h += '<div class="dc-note" style="margin:8px 0 0;padding:7px 10px;border:1px solid #F3C6C6;border-left:3px solid #B91C1C;border-radius:8px;background:#FEF6F6;font-size:11px;line-height:1.75;color:#7F1D1D">'
-          + '<b>⚠ 同码冲突 ' + _conf.length + ' 条，以标的级信号为准：</b>'
-          + _conf.map(function (a) { return esc(a.name) + '（' + esc(a.code) + '）'; }).join('、')
-          + ' 在「持仓信号」里要求<b>卖出</b>，但 T10 四档再平衡把它列在买入侧。<b>本页不改再平衡单的金额与条数</b>（否则与 `_trade_entry_v2_t10.py` 的 5 笔授权快照对不上账）；执行时请跳过它的买入，或先在「杠铃资产配置」改四档标的再重算。</div>';
-      }
+      /* fw2_v1238_merge_order：一张表。v1237 的「上半标的级动作表」已并入合并清单（同向合并、理由两段），
+         这里只留一个容器（保留 id=sigActCard 供探针/审计定位），卡本体来自 mergedOrderHtml。 */
+      h += '<div id="sigActCard">' + (ready ? cardHtml
+        : '<div class="bucket-bk"><div class="bk-hd"><h4>交易清单 · 持仓信号动作 + T10 杠铃再平衡（四档失衡）</h4><span class="bk-badge">数据未就绪</span></div>'
+          + '<p class="bk-note">四档内市值还没算出来（持仓明细或最新净值未载入）。页面会在几秒内自动重试；若一直停在这句，先去「策略执行 → 杠铃资产配置」看四桶卡是否正常。</p></div>') + '</div>';
       if (_inner.length) {
         h += '<div class="dc-note" style="margin:8px 0 0;padding:7px 10px;border:1px solid #FDE68A;border-left:3px solid #B45309;border-radius:8px;background:#FFFCF2;font-size:11px;line-height:1.75;color:#7A4B07">'
-          + '<b>⚠ 同一只内部方向冲突 ' + _inner.length + ' 只：</b>'
+          + '<b>同一只卖出/买入并存 ' + _inner.length + ' 只，已按卖出优先并进同一张表：</b>'
           + _inner.map(function (a) { return esc(a.name) + '（' + esc(a.code) + '）'; }).join('、')
-          + ' 同时出现卖出与买入信号（例如 T4 硬止损（−10%）要全出、T13 网格跟踪（网格买入）又要买）。<b>本页按卖出优先</b>：先执行卖出，网格那一档这次跳过；要长期保留网格，请先在投资纲领把该只网格关掉，否则它每档还会继续提示。</div>';
+          + ' 同时命中卖出与买入信号（例如 T4 硬止损（−10%）全出 vs T13 网格跟踪（网格买入））。清单里该只<b>只出卖出笔、金额按卖出算</b>，网格这档这次跳过；要长期保留网格，请先在投资纲领把该只网格关掉，否则它每档还会继续提示。</div>';
       }
-      h += ready ? cardHtml
-        : '<div class="bucket-bk"><div class="bk-hd"><h4>T10 杠铃再平衡（四档失衡）· 调仓单</h4><span class="bk-badge">数据未就绪</span></div>'
-          + '<p class="bk-note">四档内市值还没算出来（持仓明细或最新净值未载入）。页面会在几秒内自动重试；若一直停在这句，先去「策略执行 → 杠铃资产配置」看四桶卡是否正常。</p></div>';
       h += '<div class="dc-note" style="margin:10px 0 0;line-height:1.8">'
-        + '<b>两块怎么一起读：</b>上半是<b>标的级</b>（逐只触发：T1 阶梯止盈 / T4 硬止损（−10%）/ T7 回撤补仓 / T13 网格跟踪（网格买入）…），下半是<b>组合级</b>（T10 杠铃再平衡（四档失衡）：四档偏离 ±' + _band + 'pp 带，用卖出所得补低配档）。'
-        + '两者互不抵消、金额不互相冲抵：同一只既触发止损又被再平衡要买时，<b>止损优先</b>（见上方冲突提示）。'
-        + '先按上半逐只处理，再用下半张单做档位再平衡。<b>本页只出清单：不下单、不写执行状态、不改持仓与台账</b>，卖出侧一律在天天基金 App 手动赎回。</div>';
-      /* 「复制清单」前置文本（同周期写入，按钮读时不必再算；买入预填文本不拼它） */
+        + '<b>这一张表怎么读：</b>标的级（逐只触发：T1 阶梯止盈 / T4 硬止损（−10%）/ T7 回撤补仓 / T13 网格跟踪（网格买入）…）与组合级（T10 杠铃再平衡（四档失衡）：四档偏离 ±' + _band + 'pp 带）本来就是同一件事的两种原因，所以合成一张：'
+        + '先执行<b>卖出段</b>（标的级止损/止盈 → 四档超配减仓），款到账再执行<b>买入段</b>（标的级网格 → 四档低配补入）。'
+        + '同一只同向合并成一行、金额相加、理由两段，照着做就是一笔；<b>买入侧不再出现「标的级要卖」的标的</b>（止损的钱不买回同一只，缺口由档内其他标的承接）。'
+        + '<b>本页只出清单：不下单、不写执行状态、不改持仓与台账</b>，卖出侧一律在天天基金 App 手动赎回。</div>';
+      /* 「复制清单」前置文本：v1238 起不再拼进复制内容（合并表文本已含标的级段），仅保留写入以兼容旧引用 */
       try {
-        const t = ['持仓信号 · 需要执行的动作（只读 · 未下单）'];
+        const t = ['持仓信号 · 需要执行的动作（只读 · 未下单 · 已并入合并清单）'];
         if (!acts.length) t.push('  本轮无行动档');
         else acts.forEach(function (a) { t.push('  ' + _DIRTXT[a.dir] + '｜' + (a.sig || '—').split('\n').join('；') + '｜' + a.code + ' ' + a.name + '｜' + (a.plan || '—').split('\n').join('；')); });
         window.__sigOrderTxt = acts.length ? t.join('\n') : '';
@@ -20610,7 +20617,7 @@ function renderSignalDash() {
       + (_actSum.total ? '<button type="button" class="sig-sla-sum' + (_slaSum.over ? ' is-over' : (_slaSum.review ? ' is-review' : '')) + '" data-slasum="1" title="点开看按信号类型的执行时限与超时清单；只提示，不改信号判定">' + _slaTxt + '</button>' : '')
       + '</div>'
       + '<div class="sig-scroll-hint">左右滑动表格查看：状态 / 执行 / 行动方案 / 数据日 / 来源 / 操作</div>'
-      /* fw2_v1237_sig_order：交易清单（第一颗页签、默认落点）——上半标的级动作 + 下半 T10 再平衡单 */
+      /* fw2_v1238_merge_order：交易清单（第一颗页签、默认落点）——标的级动作与四档再平衡合并成一张表 */
       + '<div' + _sigP('order') + '>' + _sigOrder.html + '</div>'
       /* tab: 市场信号（FSI/VIX已在M12，不再单独开L3组） */
       + '<div' + _sigP('market') + '><div class="dc-grid">'
@@ -20665,7 +20672,7 @@ function renderSignalDash() {
     } catch (e5) { if (window.console) console.error('[smInline]', e5); }
     /* fw2_v1206_tp_vol_readonly：只读卡异步填充；旧壳/游离壳不写，避免 showView 双渲染写错容器。 */
     try { __tpvPaint(body); } catch (eTpv) { if (window.console) console.error('[tpvol]', eTpv); }
-    /* fw2_v1237_sig_order：四档数据未就绪时自愈重绘（清单在下半张卡）。
+    /* fw2_v1238_merge_order：四档数据未就绪时自愈重绘（清单＝整张合并表，未就绪就没有卡体）。
        计数挂 #sigDash（card 元素跨重渲染稳定，且不新增 window 键）；最多 6 次 × 1.5s，避免无限重绘。 */
     try {
       if (!_sigOrder.ready) {
@@ -34495,6 +34502,313 @@ function brakeCardHtml(opts) {
   /* fw2_v1237_sig_order：清单买卖代码（同 IIFE 内，供 window.rebalOrderCardHtml 给信号页做同码冲突检查）；
      每次渲染重写，不挂 window、不进 localStorage。 */
   var REBAL_SELL_CODES = [], REBAL_BUY_CODES = [];
+  /* fw2_v1238_merge_order（用户 2026-12-25：「持仓信号 · 需要执行的动作」和「T10 杠铃再平衡（四档失衡）· 调仓单
+     需要合并成一个表格，本质上都是需要交易的清单，只是调仓原因不一样，并且杠铃配置需要结合持仓信号需要执行的动作后做再平衡」）：
+     —— 一张表替代 v1237 的「上半标的级动作表 + 下半四档调仓单」两块。
+     ① 标的级动作先落成「动作后市值」mvA：T4 硬止损→全出（市值归 0）；T1 阶梯止盈→方案里的「减1/4」比例；
+        T17 单只超配削峰等写明「¥金额」的→按该金额；T13 网格跟踪→按「网格买入 ¥N/档」加回；
+        拦截（TREND-DN 空头破位等）→不新增买入；条件式（未达价才卖）不预扣，标「条件式·未计入」。
+        同一只多条卖出取较大值、不叠加（012920 的「减1/4」与「卖出约 ¥1522」是同一动作的两种写法，叠加会重复扣）。
+     ② 四档占比 / 偏离 / 档需金额一律用 mvA 重算；分母仍取动作前四档内合计（卖出所得是现金、随后补回档内，
+        不把分母缩小，否则占比会凭空变大）。
+     ③ 再平衡买入侧排除「标的级要卖」与「拦截」的标的——止损的钱不买回同一只，缺口由档内其余标的按 mvA 占比承接；
+        该档可用标的为 0 时按配置权 w 开仓。
+     ④ 每笔钱有去向：买入总额优先用标的级卖出所得现金支付，不足部分由超配档减仓补齐；超配档只减到够付为止，
+        多余部分留档（标「本次未减」）。净卖出转现金、净买入需额外现金，合计行逐项写明。
+     ⑤ 旧口径 rebalOrderHtml()（v1233–v1237 四档独立清单）保留函数但不再渲染；本表金额与
+        _trade_entry_v2_t10.py 的 5 笔 ¥3,773 快照不再一致，预填前必须重新授权（脚本常量不得自行改）。
+     参数 argRows＝信号页「行动档」逐条原始行（{code,name,sig,plan,dir}）；缺省时退化为纯四档口径。 */
+  function mergedOrderHtml(argRows) {
+    var act = (typeof barbellActual === 'function') ? barbellActual() : null;
+    var det = (typeof barbellPerFund === 'function') ? barbellPerFund() : null;
+    if (!act || !det || !(act.tot > 0)) return '';
+    var tot = act.tot;
+    var tg = (act.cfg && act.cfg.target) || { base: 40, off: 35, bond: 10, hedge: 15 };
+    var band = Number(act.slotBand) || 5;
+    var PILE = [
+      { k: 'base', name: '底仓/缓冲' },
+      { k: 'off', name: '进攻/主题' },
+      { k: 'bond', name: '安全垫' },
+      { k: 'hedge', name: '对冲' }
+    ];
+    var money = function (v) { var n = Math.round(Number(v) || 0); if (!n) n = 0; return '¥' + n.toLocaleString('zh-CN'); };
+    var pp1 = function (v) { return (v == null || !isFinite(v)) ? '—' : (v > 0 ? '+' : '') + v.toFixed(1) + 'pp'; };
+    var c6of = function (v) { return String(v || '').replace(/\D/g, '').slice(-6); };
+    var numTxt = function (p) {
+      var s = String(p || '');
+      var m = s.match(/¥\s*([\d,]+(?:\.\d+)?)/);
+      if (!m) m = s.match(/([\d,]{3,})\s*元/);
+      return m ? Number(String(m[1]).replace(/,/g, '')) : 0;
+    };
+    var pxBy = {};
+    det.per.forEach(function (x) { pxBy[x.code] = x; });
+    /* ---- ① 标的级动作 → 逐只卖出/买入额 ---- */
+    var actInfo = {}, actCodes = [];
+    (Array.isArray(argRows) ? argRows : []).forEach(function (r) {
+      var c = c6of(r && r.code);
+      if (!c) return;
+      var x = pxBy[c] || null;
+      var mv = x ? x.mv : 0;
+      var p = String((r && r.plan) || '');
+      var dir = String((r && r.dir) || '');
+      var tag = String((r && r.sig) || '').split('\n')[0].replace(/\s+/g, ' ').trim();
+      var it = actInfo[c];
+      if (!it) {
+        it = actInfo[c] = { code: c, name: (x && x.name) || (r && r.name) || c, pile: x ? x.pile : '', px: x ? x.px : 0,
+          mv: mv, sell: 0, buy: 0, full: false, blocked: false, tags: [], tagsSell: [], tagsBuy: [], tagsOther: [], cond: 0, has: !!x };
+        actCodes.push(c);
+      }
+      if (dir === 'sell') {
+        if (/全出|清仓/.test(p)) { it.full = true; it.tagsSell.push(tag + '·全出'); }
+        else {
+          var fr = p.match(/减\s*(\d+)\s*\/\s*(\d+)/);
+          var rate = 0;
+          if (fr) rate = Math.min(1, Number(fr[1]) / Number(fr[2]));
+          else if (/卖半|减半/.test(p)) rate = 0.5;
+          var a = numTxt(p);
+          var cand = Math.max(rate > 0 ? rate * mv : 0, (a > 0 && a <= mv * 1.2) ? a : 0);
+          if (cand > it.sell) it.sell = cand;
+          if (rate > 0) it.tagsSell.push(tag + '·减 ' + Math.round(rate * 100) + '%');
+          if (a > 0 && a <= mv * 1.2) it.tagsSell.push(tag + '·约 ' + money(a));
+          if (!(rate > 0) && !(a > 0 && a <= mv * 1.2)) it.tagsSell.push(tag + '·按方案比例');
+        }
+      } else if (dir === 'buy') {
+        var b = numTxt(p);
+        if (b > 0) { it.buy += b; it.tagsBuy.push(tag + '·' + money(b)); }
+        else { it.tagsBuy.push(tag); it.cond++; }
+      } else if (dir === 'block') {
+        it.blocked = true; it.tagsOther.push(tag + '·拦截');
+      } else {
+        it.tagsOther.push(tag); it.cond++;
+      }
+      it.tags = it.tagsSell.concat(it.tagsBuy, it.tagsOther);
+    });
+    /* ---- ② 动作后市值：全出归零；有卖出则不叠加买入（同只先卖后不买） ---- */
+    var mvA = {}, sellAct = 0, buyAct = 0, buySkipped = [], sellSet = {}, blockSet = {};
+    det.per.forEach(function (x) {
+      var it = actInfo[x.code];
+      var m = x.mv;
+      if (it) {
+        if (it.full) { m = 0; it.sellExec = x.mv; sellAct += x.mv; it.mv = x.mv; }
+        else if (it.sell > 0) { var s = Math.min(it.sell, x.mv); m = x.mv - s; it.sellExec = s; sellAct += s; it.mv = x.mv; }
+        if (it.buy > 0) {
+          if (it.full || it.sell > 0) { it.buySkipped = true; buySkipped.push(it.name + '（' + it.code + '）：' + it.tags.join('、') + '，网格这档跳过'); }
+          else { m += it.buy; it.buyExec = it.buy; buyAct += it.buy; }
+        }
+      }
+      mvA[x.code] = m;
+    });
+    actCodes.forEach(function (c) {
+      var it = actInfo[c];
+      if (it.full || it.sell > 0) sellSet[c] = it;
+      if (it.blocked) blockSet[c] = it;
+    });
+    /* ---- ③ 四档：用动作后市值重算，分母仍取动作前四档内合计 ---- */
+    var pileA = { base: 0, off: 0, bond: 0, hedge: 0 };
+    det.per.forEach(function (x) { pileA[x.pile] += (mvA[x.code] != null ? mvA[x.code] : x.mv); });
+    var sellRaw = [], buyRaw = [], devRows = '', overN = 0, notes = [], buyExcl = [];
+    PILE.forEach(function (p) {
+      var tgt = Number(tg[p.k]) || 0;
+      var mv0 = Number(det.pileMv[p.k]) || 0;
+      var mv1 = Number(pileA[p.k]) || 0;
+      var sh0 = mv0 / tot * 100, sh1 = mv1 / tot * 100, dev = sh1 - tgt;
+      var on = Math.abs(dev) >= band;
+      if (on) overN++;
+      devRows += '<tr><td>' + p.name + '</td><td>' + sh0.toFixed(1) + '%</td><td>' + sh1.toFixed(1) + '%</td><td>' + tgt + '%</td>'
+        + '<td class="' + (on ? (dev > 0 ? 's' : 'b') : '') + '">' + pp1(dev) + '</td>'
+        + '<td>' + money(mv1) + '</td><td>' + (on ? (dev > 0 ? '超配 → 卖出' : '低配 → 买入') : '带内不动') + '</td></tr>';
+      if (!on) return;
+      var amt = Math.abs(dev) / 100 * tot;
+      var cands = det.per.filter(function (x) { return x.pile === p.k && (mvA[x.code] || 0) > 0; });
+      var csum = cands.reduce(function (a, x) { return a + (mvA[x.code] || 0); }, 0);
+      if (dev > 0) {
+        if (!(csum > 0)) { notes.push(p.name + ' 超配 ' + pp1(dev) + '，但动作后档内已无市值可卖，本次不出卖出'); return; }
+        cands.forEach(function (x) {
+          var a = amt * (mvA[x.code] || 0) / csum;
+          if (!(a >= 1)) return;
+          sellRaw.push({ pile: p.k, pname: p.name, code: x.code, name: x.name, amt: a, px: x.px > 0 ? x.px : null,
+            dev: dev, tgt: tgt, cur: sh1, need: amt, imv: mvA[x.code] || 0, pmv: csum, pin: (mvA[x.code] || 0) / csum });
+        });
+      } else {
+        det.per.forEach(function (x) {
+          if (x.pile !== p.k) return;
+          var it2 = actInfo[x.code];
+          if (!it2) return;
+          if (it2.full || it2.sell > 0) buyExcl.push(it2.name + '（' + it2.code + '）标的级要卖 → 不买回');
+          else if (it2.blocked) buyExcl.push(it2.name + '（' + it2.code + '）破位/拦截 → 不新增买入');
+        });
+        var bk = cands.filter(function (x) { return !sellSet[x.code] && !blockSet[x.code]; });
+        var bsum = bk.reduce(function (a, x) { return a + (mvA[x.code] || 0); }, 0);
+        if (bsum > 0) {
+          bk.forEach(function (x) {
+            var a = amt * (mvA[x.code] || 0) / bsum;
+            if (!(a >= 1)) return;
+            buyRaw.push({ pile: p.k, pname: p.name, code: x.code, name: x.name, amt: a, px: x.px > 0 ? x.px : null,
+              note: '档内按动作后市值占比分摊', dev: dev, tgt: tgt, cur: sh1, need: amt, imv: mvA[x.code] || 0, pmv: bsum, pin: (mvA[x.code] || 0) / bsum });
+          });
+        } else {
+          var ws = (act.cfg.funds || []).filter(function (f) { return f.pile === p.k && !sellSet[c6of(f.code)] && !blockSet[c6of(f.code)]; });
+          var wsum = ws.reduce(function (a, f) { return a + Math.max(0, +f.w || 0); }, 0);
+          var eq = !(wsum > 0);
+          if (eq) wsum = ws.length;
+          if (!ws.length) { notes.push(p.name + ' 低配 ' + pp1(dev) + '，但档内标的全部被标的级动作卖出/拦截，本次无买入标的；要补该档请先在纲领换标的'); return; }
+          ws.forEach(function (f) {
+            var a = amt * (eq ? 1 : Math.max(0, +f.w || 0)) / wsum;
+            if (!(a >= 1)) return;
+            var _c6 = c6of(f.code);
+            var _nav = (window.__ALLOC_NAV__ && window.__ALLOC_NAV__[_c6]) ? +window.__ALLOC_NAV__[_c6].nav : NaN;
+            buyRaw.push({ pile: p.k, pname: p.name, code: _c6, name: f.name || _c6, amt: a, px: (_nav > 0 ? _nav : null),
+              note: '该档暂无可用持仓 · 按配置权重新开仓', dev: dev, tgt: tgt, cur: sh1, need: amt, imv: 0, pmv: 0, pin: null, w: Math.max(0, +f.w || 0) });
+          });
+        }
+      }
+    });
+    /* ---- ④ 资金：买入先用标的级卖出所得，不足由超配档减仓补；超配档只减到够付 ---- */
+    var sumOf = function (arr) { return arr.reduce(function (a, r) { return a + r.amt; }, 0); };
+    var S_reb0 = sumOf(sellRaw), B_reb0 = sumOf(buyRaw);
+    var need = buyAct + B_reb0;
+    var short = Math.max(0, need - sellAct);
+    var S_reb = Math.min(S_reb0, short);
+    var ratioNote = '';
+    if (S_reb0 > S_reb + 0.5) {
+      var k1 = S_reb0 > 0 ? S_reb / S_reb0 : 0;
+      sellRaw.forEach(function (r) { r.amt *= k1; r.scaled = true; });
+      ratioNote = '超配档只减到「够付本次买入」为止（本次买入 ' + money(need) + '，标的级卖出可出 ' + money(sellAct) + '，超配档可减 ' + money(S_reb0) + '），剩余超配留待下次判定';
+    }
+    var avail = sellAct + S_reb;
+    var needReb = Math.max(0, avail - buyAct);
+    if (B_reb0 > needReb + 0.5) {
+      var k2 = B_reb0 > 0 ? needReb / B_reb0 : 0;
+      buyRaw.forEach(function (r) { r.amt *= k2; r.scaled = true; });
+      ratioNote += (ratioNote ? '；' : '') + '低配档买入已按可用资金等比收缩（缺 ' + money(buyAct + B_reb0 - avail) + ' 需额外现金/新钱，本单不虚开金额）';
+    }
+    /* ---- ⑤ 合并成一张表：先卖（标的级 → 再平衡），后买（标的级 → 再平衡）；同一只同向合并金额 ---- */
+    var rows = [], rIdx = {};
+    var push = function (d, o) {
+      var key = d + '|' + o.code;
+      var at = rIdx[key];
+      if (at != null) { rows[at].amt += o.amt; rows[at].reasons = rows[at].reasons.concat(o.reasons); return; }
+      rIdx[key] = rows.length;
+      o.dir = d; o.reasons = o.reasons || [];
+      rows.push(o);
+    };
+    actCodes.forEach(function (c) {
+      var it = actInfo[c];
+      var s = it.sellExec || 0;
+      if (!(s >= 1)) return;
+      push('s', { code: c, name: it.name, pile: it.pile, amt: s, px: it.px > 0 ? it.px : null, imv: it.mv,
+        reasons: ['标的级：' + it.tagsSell.join('、') + (it.full ? '（清仓）' : '（减仓）')] });
+    });
+    sellRaw.forEach(function (r) {
+      push('s', { code: r.code, name: r.name, pile: r.pile, amt: r.amt, px: r.px, imv: r.imv,
+        reasons: ['档位：' + r.pname + ' 超配 ' + pp1(r.dev) + (r.scaled ? '（只减到够付买入）' : ' · 档需减 ' + money(r.need)) + ' · 档内按动作后市值分摊'] });
+    });
+    actCodes.forEach(function (c) {
+      var it = actInfo[c];
+      var b = it.buyExec || 0;
+      if (!(b >= 1)) return;
+      push('b', { code: c, name: it.name, pile: it.pile, amt: b, px: it.px > 0 ? it.px : null, imv: it.mv,
+        reasons: ['标的级：' + it.tagsBuy.join('、')] });
+    });
+    buyRaw.forEach(function (r) {
+      push('b', { code: r.code, name: r.name, pile: r.pile, amt: r.amt, px: r.px, imv: r.imv,
+        reasons: ['档位：' + r.pname + ' 低配 ' + pp1(r.dev) + (r.scaled ? '（按可用资金收缩）' : ' · 档需补 ' + money(r.need)) + ' · ' + r.note] });
+    });
+    var wAfter = function (code, amt) {
+      var base = (mvA[code] != null) ? mvA[code] : ((pxBy[code] ? pxBy[code].mv : 0));
+      return tot > 0 ? (base + amt) / tot * 100 : 0;
+    };
+    var rowHtml = function (r) {
+      var sh = r.px > 0 ? Math.round(r.amt / r.px) : null;
+      var rs = r.reasons.slice();
+      if (r.dir === 'b') {
+        var w = wAfter(r.code, r.amt);
+        if (w > 20) rs.push('执行后单只占四档内 ' + w.toFixed(1) + '%，超 20% 单只上限，先看「买入冻结」闸门');
+      }
+      return '<tr><td class="' + (r.dir === 's' ? 's' : 'b') + '">' + (r.dir === 's' ? '卖出' : '买入') + '</td>'
+        + '<td>' + ({ base: '底仓/缓冲', off: '进攻/主题', bond: '安全垫', hedge: '对冲' }[r.pile] || '—') + '</td>'
+        + '<td>' + esc(r.name) + '（' + r.code + '）</td>'
+        + '<td>' + money(r.amt) + '</td>'
+        + '<td>' + (r.px > 0 ? r.px.toFixed(4) : '—') + '</td>'
+        + '<td>' + (sh == null ? '—' : sh.toLocaleString('zh-CN') + ' 份') + '</td>'
+        + '<td style="white-space:normal;text-align:left;line-height:1.7">'
+        + rs.map(function (t, i) { return '<div' + (i ? ' style="margin-top:2px;opacity:.82"' : '') + '>' + (i ? '②' : '①') + esc(t) + '</div>'; }).join('')
+        + '</td></tr>';
+    };
+    var srows = rows.filter(function (r) { return r.dir === 's'; });
+    var brows = rows.filter(function (r) { return r.dir === 'b'; });
+    var S = sumOf(srows), B = sumOf(brows);
+    var net = S - B;
+    var body = '';
+    if (srows.length) body += '<tr class="grp"><td colspan="7">卖出 · ' + srows.length + ' 笔（先执行：标的级止损/止盈 → 四档超配减仓）</td></tr>' + srows.map(rowHtml).join('');
+    if (brows.length) body += '<tr class="grp"><td colspan="7">买入 · ' + brows.length + ' 笔（卖出款到账后执行）</td></tr>' + brows.map(rowHtml).join('');
+    if (!body) body = '<tr><td colspan="7" style="text-align:center;color:var(--muted,#667085);padding:10px 4px">四档结构全部在 ±' + band + 'pp 带内、标的级也无动作，本轮无交易。</td></tr>';
+    else {
+      body += '<tr class="total"><td colspan="3">合计</td><td colspan="2">卖出 ' + money(S) + ' / 买入 ' + money(B) + '</td>'
+        + '<td colspan="2">' + (net >= 0 ? '净卖出 ' + money(net) + ' 转现金' : '净买入 ' + money(-net) + ' 需额外现金')
+        + ' · 四档内合计 ' + money(tot) + ' → ' + money(tot - net) + '</td></tr>';
+    }
+    /* 计划外持仓：只提示，不进清单（与四桶卡同口径） */
+    var outsideCodes = [];
+    try {
+      var cfgCodeMap = {};
+      (act.cfg.funds || []).forEach(function (f) { cfgCodeMap[f.code] = 1; });
+      (state.portfolio || []).forEach(function (h) {
+        var c6 = String(h.code || '').replace(/\D/g, '').slice(-6);
+        if (!c6 || cfgCodeMap[c6] || !((+h.qty || 0) > 0)) return;
+        if (outsideCodes.indexOf(c6) < 0) outsideCodes.push(c6);
+      });
+    } catch (e) {}
+    /* 复制清单文本（同周期写入，按钮读时不必再算） */
+    var P = function (k) { return ({ base: '底仓/缓冲', off: '进攻/主题', bond: '安全垫', hedge: '对冲' }[k] || k); };
+    var txt = ['交易清单（持仓信号动作 + T10 四档再平衡，合并一张 · 只读 · 未下单）',
+      '数据截至 ' + ((state._pfAt || '').slice(0, 10) || '—') + ' · 四档内合计 ' + money(tot) + ' · 偏离带 ±' + band + 'pp（按标的级动作后市值重算）'];
+    PILE.forEach(function (p) {
+      var t0 = Number(tg[p.k]) || 0, m0 = Number(det.pileMv[p.k]) || 0, m1 = Number(pileA[p.k]) || 0;
+      txt.push('· ' + p.name + ' 动作前 ' + (m0 / tot * 100).toFixed(1) + '% → 动作后 ' + (m1 / tot * 100).toFixed(1) + '% / 目标 ' + t0 + '% / ' + pp1(m1 / tot * 100 - t0));
+    });
+    if (srows.length) { txt.push('【卖出】'); srows.forEach(function (r) { txt.push('  ' + r.code + ' ' + r.name + ' ' + money(r.amt) + (r.px > 0 ? ' ≈' + Math.round(r.amt / r.px) + '份' : '') + '｜' + r.reasons.join('；')); }); }
+    if (brows.length) { txt.push('【买入】'); brows.forEach(function (r) { txt.push('  ' + r.code + ' ' + r.name + ' ' + money(r.amt) + (r.px > 0 ? ' ≈' + Math.round(r.amt / r.px) + '份' : '') + '｜' + r.reasons.join('；')); }); }
+    txt.push('合计：卖出 ' + money(S) + ' / 买入 ' + money(B) + ' / ' + (net >= 0 ? '净卖出 ' + money(net) + ' 转现金' : '净买入 ' + money(-net) + ' 需额外现金'));
+    txt.push('注：卖出侧一律在天天基金 App 手动赎回；买入款到账后再买。本清单未下单。');
+    try { REBAL_ORDER_TXT = txt.join('\n'); } catch (e) {}
+    var btxt = ['交易清单 · 买入侧（只读 · 未下单）', '数据截至 ' + ((state._pfAt || '').slice(0, 10) || '—') + ' · 买入合计 ' + money(B)];
+    brows.forEach(function (r) { btxt.push(r.code + ' ' + r.name + ' ' + String(Math.round(r.amt))); });
+    btxt.push('注：金额仅为预填，页面可改；本清单未下单。');
+    try { REBAL_BUY_TXT = btxt.join('\n'); } catch (e) {}
+    try {
+      REBAL_SELL_CODES = srows.map(function (r) { return String(r.code || '').replace(/\D/g, '').slice(-6); });
+      REBAL_BUY_CODES = brows.map(function (r) { return String(r.code || '').replace(/\D/g, '').slice(-6); });
+    } catch (e) {}
+    var badge = (srows.length + brows.length) ? '需交易 ' + (srows.length + brows.length) + ' 笔（卖 ' + srows.length + ' / 买 ' + brows.length + '）' : '无交易';
+    return '<div class="bucket-bk" id="rebalOrderCard">'
+      + '<div class="bk-hd"><h4>交易清单 · 持仓信号动作 + T10 杠铃再平衡（四档失衡）</h4><span class="bk-badge">' + badge + '</span></div>'
+      + '<div class="bk-sum">一张表两段理由：<b>标的级</b>（逐只触发的止损/止盈/网格）先落成「动作后市值」，<b>四档</b>再拿动作后市值判偏离（±' + band + 'pp 带）。'
+      + '四档内合计 <b>' + money(tot) + '</b> · 标的级卖出 <b>' + money(sellAct) + '</b> · 超配档减仓 <b>' + money(S_reb) + '</b> → 买入 <b>' + money(B) + '</b>'
+      + (net >= 0 ? ' · 余 <b>' + money(net) + '</b> 转现金' : ' · 差 <b>' + money(-net) + '</b> 需额外现金') + '。</div>'
+      + '<div class="rk-narrow-hint">窄屏：表格可左右滑动查看「金额 / 参考净值 / ≈份额 / 依据与理由」</div>'
+      + '<div class="rk-wrap"><table class="rk-tbl rk-merge"><colgroup><col><col><col><col><col><col><col></colgroup>'
+      + '<thead><tr><th>方向</th><th>档位</th><th>基金</th><th>金额</th><th>参考净值</th><th>≈份额</th><th>依据与理由</th></tr></thead>'
+      + '<tbody>' + body + '</tbody></table></div>'
+      + '<details style="margin-top:6px"><summary style="cursor:pointer;font-size:11px;color:var(--slate-500,#64748B)">展开：四档偏离明细（动作前占比 / 动作后占比 / 目标 / 偏离 / 市值 / 动作）</summary>'
+      + '<div class="rk-wrap"><table class="rk-tbl rk-sub"><thead><tr><th>四档</th><th>动作前</th><th>动作后</th><th>目标</th><th>偏离</th><th>市值</th><th>动作</th></tr></thead><tbody>' + devRows + '</tbody></table></div></details>'
+      + '<div style="margin-top:7px"><button type="button" class="th-toggle" onclick="window.rebalOrderCopy(this)">复制清单</button>'
+      + ' <button type="button" class="th-toggle" data-kind="buy" onclick="window.rebalOrderCopy(this)">复制买入清单</button></div>'
+      + '<p class="bk-note"><b>这张表怎么读：</b>① 是为什么动——标的级写命中的信号（T4 硬止损（−10%）全出 / T1 阶梯止盈 减 25% / T13 网格跟踪（网格买入）¥N），四档写「哪档偏离几 pp、档需减/补多少、档内按动作后市值分摊」；② 是这一笔的量级与口径（收缩、超单只 20% 上限等）。'
+      + '同一只同向合并成一行、金额相加、理由两段，照着做就是一笔。'
+      + '<br><b>「结合标的级动作后重算」的口径：</b>先把逐只动作折成动作后市值（全出归 0、减仓扣掉、网格买入加上），再用它算四档占比与偏离；分母仍是动作前四档内合计（卖出所得是现金、随后补回档内，缩小分母会让占比凭空变大）。'
+      + '<b>买入侧不再出现「标的级要卖」的标的</b>（止损的钱不买回同一只），缺口由档内其余标的承接；'
+      + '<b>买入金额优先用标的级卖出所得支付</b>，不足才动超配档（只减到够付，剩余超配留待下次）。'
+      + (buySkipped.length ? '<br><b>同只买卖并存已按卖出优先处理（' + buySkipped.length + ' 只）：</b>' + esc(buySkipped.join('；')) + '。' : '')
+      + (buyExcl.length ? '<br><b>再平衡买入侧已排除：</b>' + esc(buyExcl.join('；')) + '。' : '')
+      + (notes.length ? '<b>未出交易：</b>' + esc(notes.join('；')) + '。' : '')
+      + (ratioNote ? '<b>' + esc(ratioNote) + '。</b>' : '')
+      + (outsideCodes.length ? '计划外持仓 <b>' + outsideCodes.length + ' 只（' + outsideCodes.join(' / ') + '）</b>未登记在四档标的里，不参与本次调仓；要纳入先在投资纲领改「杠铃四档标的」。' : '')
+      + '<br><b>卖出侧必须你在天天基金 App 手动赎回</b>（预填入口只支持申购）；赎回款到账后再买，否则占用额外现金。'
+      + '<b>预填脚本快照已作废：</b>口径改为「结合标的级动作后重算」，金额与 edit_work/_trade_entry_v2_t10.py 里 5 笔 ¥3,773 的授权快照不再一致，<b>要预填须重新授权锁新金额</b>（脚本常量不得自行改去追新值）。'
+      + ' 本卡只出清单：不下单、不写执行状态、不改持仓与台账；T10 于 2026-12-24 已升实盘生效（v1232）。</p>'
+      + '</div>';
+  }
   function rebalOrderHtml() {
     var act = (typeof barbellActual === 'function') ? barbellActual() : null;
     var det = (typeof barbellPerFund === 'function') ? barbellPerFund() : null;
@@ -34502,6 +34816,8 @@ function brakeCardHtml(opts) {
     var tot = act.tot;
     var tg = (act.cfg && act.cfg.target) || { base: 40, off: 35, bond: 10, hedge: 15 };
     var band = Number(act.slotBand) || 5;
+    /* 【旧口径 · v1233–v1237】纯四档独立清单；v1238 起由 mergedOrderHtml 取代、本函数不再被任何入口调用，
+       保留仅为口径对照与本函数内复制的买卖文本键（REBAL_*_TXT）兜底，改口径时不要回退到它。 */
     var PILE = [
       { k: 'base', name: '底仓/缓冲', c: '#2A4FD6' },
       { k: 'off', name: '进攻/主题', c: '#B45309' },
@@ -34673,10 +34989,13 @@ function brakeCardHtml(opts) {
      这里只给一个只读取数入口：返回 { html, sell:[code], buy:[code] }，供信号页拼装与同码冲突检查；
      不碰 DOM、不新开面板。rebalOrderHtml() 本体一字未改（纯返回字符串 + 同周期写 REBAL_ORDER_TXT / REBAL_BUY_TXT）。
      四档数据未就绪返回 html=''，由信号页决定占位与重试。 */
-  window.rebalOrderCardHtml = function () {
+  /* fw2_v1238_merge_order：唯一入口改成 mergedOrderHtml（合并单表，见上方长注释）。
+     v1237 的 rebalOrderHtml()（纯四档独立清单）保留在下方但不再渲染——留着只为对照旧口径，改口径时不要回退到它。
+     rows ＝ 信号页「行动档」逐条原始行；不传则退化为纯四档口径（无标的级动作段）。 */
+  window.rebalOrderCardHtml = function (rows) {
     var out = { html: '', sell: [], buy: [] };
     var h = '';
-    try { h = rebalOrderHtml() || ''; } catch (e) { console.error('ORDER_HTML_ERR', e && e.message); return out; }
+    try { h = mergedOrderHtml(rows) || ''; } catch (e) { console.error('ORDER_HTML_ERR', e && e.message); return out; }
     out.html = h;
     if (h) { out.sell = REBAL_SELL_CODES.slice(); out.buy = REBAL_BUY_CODES.slice(); }
     return out;
@@ -34687,9 +35006,8 @@ function brakeCardHtml(opts) {
     /* fw2_v1234_t10_prefill：同一个入口按按钮 data-kind 选文本（买/全单），不新增全局键 */
     var isBuy = !!(btn && btn.getAttribute && btn.getAttribute('data-kind') === 'buy');
     var txt = (isBuy ? REBAL_BUY_TXT : REBAL_ORDER_TXT) || '';
-    /* fw2_v1237_sig_order：「复制清单」把「持仓信号 · 行动档」那段前置（由信号页同周期写入 window.__sigOrderTxt）；
-       「复制买入预填清单」不拼，保持「代码 名称 整数金额」纯净格式，脚本逐行对账依赖它。 */
-    if (!isBuy && window.__sigOrderTxt) txt = String(window.__sigOrderTxt) + '\n\n' + txt;
+    /* fw2_v1238_merge_order：不再把「持仓信号 · 行动档」单独前置——v1238 起清单本身就是合并表，
+       REBAL_ORDER_TXT 已含标的级 + 四档两段理由，再拼一次会重复。window.__sigOrderTxt 仍由信号页写入，仅为兼容旧引用。 */
     if (!txt) return;
     var done = function (ok) {
       if (!btn) return;
