@@ -1833,7 +1833,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 <!-- fw2_v1215_xirr_full_flows（2026-12-15 用户「剩下的工作继续完成」）：TRADE_QUERY 跨日配额恢复后重跑 gen_account_xirr.py，补齐 2018–2026 全量「卖出回银行卡」外部流出（22 笔 → 48 笔，withdraw 156,888.85 → 250,704.66），期初 2025-10-31 账户总资产由 75,267.90 修正为 169,173.75、XIRR 由 +0.52% 修正为 +0.22%（to 2026-12-14 / terminal 20,569.33）。旧值偏低根因：部分年份 trade_list 失败被旧写法 `or {}` 吞成 0 笔（v1211 已加 _call_fail guard，本次 0 失败）。只换内嵌快照，不动 XIRR 求解公式（二分 300 次）、不动现金流判定（充值=流入、取现+卖出回银行卡=流出）。 --><!-- fw2_v1216_data_refresh: 2026-12-15 全量数据刷新（fund 净值到 12-14 / 宏观到 12-15），仅升版记痕 -->
 <!-- fw2_v1218_amt_intraday_quarantine · 2026-12-18 · 成交额日序列不再落当日未结算盘中值（15:35 前摘除，跨日钉死根因）；check_hold_consistency C 项承认账户侧 holding_list≠holding_total 的小额轧差（≤50 元，逐字标注金额）；_rebuild_amt_raw 取数重试 3→8 次（东财 push2his 大响应偶发 RST） -->
 <!-- fw2_v1217_xirr_refresh: 2026-12-15 数据刷新后 XIRR 期末对齐账户总资产 20,647.81（to=2026-12-15） -->
-<span id="verBadge" class="ver-badge">v1235</span><!-- fw2_v1235_rebal_why（2026-12-25 用户「清单内加上卖出，买入理由」）：调仓单表第 7 列由「说明」改为「调仓理由」，两行——第一行＝该档为什么动（结构占比 vs 目标 → 偏离 pp ＋ 该档本次需调金额，收缩时隐去金额），第二行＝为什么动这一只（档内当前市值占比 ＋ 本次金额占它自身市值的百分比，卖出另给「卖后余 %」；新开仓档给配置权 w）。数据全部取自 barbellPerFund 的 mv/qty/px 与目标权重现算，未写死数字；CSS 仅对第 7 列解除 nowrap+省略号并给 why-k 灰字，列宽 7/10/27/11/10/10/25（原 7/11/28/12/11/11/20），min-width 620→700。「复制清单」文本每行追加「｜理由」；「复制买入预填清单」保持「代码 名称 整数金额」纯净格式不变（脚本逐行对账依赖它）。未动：算法（偏离门槛 slotBand、档内市值占比分摊、两侧等比收缩）、金额口径、买卖合计、取价链、下单边界。 --><!-- fw2_v1234_t10_prefill（2026-12-25 用户「需要」——把 T10 调仓单接到一键预填）：页面侧只做两件事，不做「页面直接下单」的假承诺（GitHub Pages 上的浏览器调不到本机 ttskill CLI）。①调仓单卡新增第二个按钮「复制买入预填清单」，与 _trade_entry_v2_t10.py 的 PLAN 同格式（`代码 名称 整数金额`），便于与脚本/App 逐行对账；文本存 IIFE 内 `REBAL_BUY_TXT`，复用同一入口 window.rebalOrderCopy，按按钮 data-kind="buy" 选文本，**不新增全局键**（check_globals 仍 286）。②脚注新增「买入侧可预填 / 卖出侧必须手动赎回」段落，写明脚本名、授权锁 3,773 元、快照会作废、赎回款到账后再买。**脚本侧（不在 index.html）**：新增 edit_work/_trade_entry_v2_t10.py（PLAN 锁 5 笔 3,773，默认 dry-run，--open 显式）+ _audit_trade_entry_v2.py（41 项硬卡，含 AST 断言 build_input 不引用 SELL_PLAN、intent 只有 purchase）；AGENTS.md 登记「2026-12-25 T10 买入侧授权（C）」；PIPELINES 新增 P7b。**边界**：卖出侧（012920/160422/020712/016452/000912）只打印不预填——open_h5 只支持 purchase，赎回由用户在 App 手动完成；本卡仍不下单、不写执行状态、不改持仓台账。 --><!-- fw2_v1233_t10_order（2026-12-25 用户「继续」，承接 2026-12-24「T10 升实盘」后的落地提问：让四档失衡不只出提示、还能给出具体调仓单）：
+<span id="verBadge" class="ver-badge">v1236</span><!-- fw2_v1236_order_module（2026-12-25 用户「交易清单单独设置模块，放在杠铃资产配置前面」）：T10 四档再平衡调仓单从「杠铃资产配置」里的一张卡，升为「策略执行」的独立子页签。①#stratTabs 在「杠铃资产配置」前插入 data-st="order"「交易清单」按钮（默认 active 仍在 alloc，首屏不变）；②新增 #stp-order 面板（排在 stp-alloc 之前）；③__stratActiveTab 白名单加 order、__stratPaneRender 加 order 分支（未就绪 400ms 重试，同 dd/v11）、switchStratTab 的重绘名单加 order；④stratHeadInfo 加 order 分支（状态头显示「交易清单 · T10 四档再平衡」+ 偏离带/四档目标/四档内合计）；⑤renderStratAlloc 拼装去掉 rebalOrderHtml()。清单本体、调仓理由列、两个复制按钮、口径脚注一律未改，只换渲染位置；仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1235_rebal_why（2026-12-25 用户「清单内加上卖出，买入理由」）：调仓单表第 7 列由「说明」改为「调仓理由」，两行——第一行＝该档为什么动（结构占比 vs 目标 → 偏离 pp ＋ 该档本次需调金额，收缩时隐去金额），第二行＝为什么动这一只（档内当前市值占比 ＋ 本次金额占它自身市值的百分比，卖出另给「卖后余 %」；新开仓档给配置权 w）。数据全部取自 barbellPerFund 的 mv/qty/px 与目标权重现算，未写死数字；CSS 仅对第 7 列解除 nowrap+省略号并给 why-k 灰字，列宽 7/10/27/11/10/10/25（原 7/11/28/12/11/11/20），min-width 620→700。「复制清单」文本每行追加「｜理由」；「复制买入预填清单」保持「代码 名称 整数金额」纯净格式不变（脚本逐行对账依赖它）。未动：算法（偏离门槛 slotBand、档内市值占比分摊、两侧等比收缩）、金额口径、买卖合计、取价链、下单边界。 --><!-- fw2_v1234_t10_prefill（2026-12-25 用户「需要」——把 T10 调仓单接到一键预填）：页面侧只做两件事，不做「页面直接下单」的假承诺（GitHub Pages 上的浏览器调不到本机 ttskill CLI）。①调仓单卡新增第二个按钮「复制买入预填清单」，与 _trade_entry_v2_t10.py 的 PLAN 同格式（`代码 名称 整数金额`），便于与脚本/App 逐行对账；文本存 IIFE 内 `REBAL_BUY_TXT`，复用同一入口 window.rebalOrderCopy，按按钮 data-kind="buy" 选文本，**不新增全局键**（check_globals 仍 286）。②脚注新增「买入侧可预填 / 卖出侧必须手动赎回」段落，写明脚本名、授权锁 3,773 元、快照会作废、赎回款到账后再买。**脚本侧（不在 index.html）**：新增 edit_work/_trade_entry_v2_t10.py（PLAN 锁 5 笔 3,773，默认 dry-run，--open 显式）+ _audit_trade_entry_v2.py（41 项硬卡，含 AST 断言 build_input 不引用 SELL_PLAN、intent 只有 purchase）；AGENTS.md 登记「2026-12-25 T10 买入侧授权（C）」；PIPELINES 新增 P7b。**边界**：卖出侧（012920/160422/020712/016452/000912）只打印不预填——open_h5 只支持 purchase，赎回由用户在 App 手动完成；本卡仍不下单、不写执行状态、不改持仓台账。 --><!-- fw2_v1233_t10_order（2026-12-25 用户「继续」，承接 2026-12-24「T10 升实盘」后的落地提问：让四档失衡不只出提示、还能给出具体调仓单）：
 ①单源：把 barbellActual 内部的逐只取价/汇总抽成 `barbellPerFund()`（per[] 逐只 code/name/pile/w/mv/px/qty + pileMv + tot + cfg），barbellActual 改为调用它并保持返回结构与取价链逐位不变（preclose→price→fund-daily nav→cost）；任何要逐只金额的地方只从这里取，禁止再写第二套。
 ②新卡：策略执行·杠铃资产配置「四桶目标 vs 实际」之后新增「T10 杠铃再平衡（四档失衡）· 调仓单」（rebalOrderHtml），门槛与 T10 完全一致（|结构占比−目标| ≥ 纲领 slotBand，默认 5pp），不另设阈值：
    - 卖出＝超配档按档内各只市值占比分摊；买入＝低配档按该档现有市值占比分摊，该档零持仓时按配置权重（w）新开仓；
@@ -2069,7 +2069,7 @@ B. 四档偏离带口径对齐：`#barbellCard`（原「半杠铃配置（实盘
 
       
       <section class="view" id="view-tg"><!-- fw2_v1056_invest_master：投资总纲升为独立一级模块（原「策略执行 → 投资逻辑」）；渲染函数仍是 renderLogicView()，host 从 #stp-logic 改为 #tg-logic；⑧ 层的参数页已迁到「策略执行 → 回测参数（实验）」 --><div id="tg-logic"></div></section><!-- fw2_v1154_strategy_factory（用户 2026-11-27「按照你建议逐个做」第 2 项）：策略执行新增「策略工厂」子页签（data-st=sf / #stp-sf），v1 只落两套经典策略——波动率目标（按已实现波动率缩放仓位，目标波动/窗口可调）与趋势跟踪（双均线只做多，快慢线可调）。复用 data/v11-bt-data.json 的 15 只 ETF 前复权日线，信号只用截至前一交易日收盘、当日收盘调仓；单边费 0.05%、现金 2.25%、不加杠杆不做空；输出期末/累计/年化/最大回撤/Calmar/波动/平均仓位/调仓次数，并与同区间买入持有对比。只做历史研究，不生成买卖指令、不写 holdings-data / 交易台账 / 交易状态。 -->
-<section class="view" id="view-strategy"><!-- fw2_v120_strategy --><!-- fw2_v663_hero_retire：建仓 hero 整块退役（当前市值/完成度→资产配置表、定投月数/下次定投→定投执行 tab 同源重复；可投资金输入框经用户拍板一并删，rulesBudget 引擎按 localStorage fw2_capital_budget_v1 现值继续） --><!-- fw2_v944_budget_inline：可投资金输入框从 section 顶部并入资产配置表标题（用户 2026-11-16 「可以删除，因为资产配置标题有括号里写了」；同一数字原在顶部输入框/表标题/合计行三处重复，且它夹在指数行情条与 tab 按钮之间像页面筛选器） --><div class="strat-tabs v-tabs" id="stratTabs"><!-- fw2_v988f_logic_brain：新增「投资逻辑」一级子模块，并设为进入「策略执行」的默认页（用户 2026-11-18 拍板：tab 名「投资逻辑」／副标题「本工作台唯一的大脑 · 规则唯一写入口」；①–⑦ 59 条可执行规则 + ⑧ 6 条回测验证·逻辑准入；八层「点哪层看哪层」，不在一页平铺） --><button class="st-tab v-tab active" data-st="alloc">杠铃资产配置</button><!-- fw2_v1175_review_tab：策略复盘升回独立页签，紧跟杠铃资产配置（用户 2026-11-30「策略复盘作为单独一个子模块展示，放在杠铃资产配置后面」） --><button class="st-tab v-tab" data-st="review">策略复盘</button><!-- fw2_v945_bt_submodules：原「组合回测」一个 tab 拆成两个一级子模块（用户 2026-11-16「这两个子模块放到策略执行下面作为一级子模块展示。名字分别改成持仓回测，自选回测」）——data-st 同为 bt、靠 data-pool 区分，面板仍是同一个 stp-bt，pool 落在 fw2_bt_cfg_v1 里持久化 --><!-- fw2_v1013_strategy_pool：第一个 bt tab 由「持仓回测」改为「配置回测」，池改为 strategy＝内建目标配置 11 只（用户 2026-11-20「持仓回测改成配置回测，内容就是刚刚你按照回测的标的」） --><button class="st-tab v-tab" data-st="bt" data-pool="strategy">配置回测</button><button class="st-tab v-tab" data-st="bt" data-pool="custom">自选回测</button><!-- fw2_v895_plan_merge：定投执行 tab 退役；当月待办与静态参数并入资产配置 tab --><!-- fw2_v1172_strategy_tools：参数母版不再是页签，改为研究工具条入口 --><!--fw2_v1056_invest_master：回测参数（原 ⑧-A/B/C）从投资逻辑 ⑧ 层迁到这里，参数唯一写入口 --><!-- fw2_v1103_dd_rename（用户 2026-11-24 拍板「深跌买入」）：子页签由「回撤档位」（像参数面板）改为策略名「深跌买入」，纯展示文本，data-st="dd" / __DD_STATE 等内部标识不动 --><button class="st-tab v-tab" data-st="dd">深跌买入</button><!-- fw2_v1119_v11_strategy_tab（用户 2026-11-25「V11 赔率狙击不是单纯的信号，是单独的一种投资策略」）：V11 从「交易信号」的第七个内层 tab 迁到「策略执行」独立子模块，顺序放在深跌买入之后（同为策略本体，月度复盘仍收尾）；原信号页保留一个指路条（v1120 起连逐只执行行也删除），不再保留独立 tab。资金池 / 单注 / 止损 / 吊灯口径集中在本页策略卡，交易信号页只留指路。 --><button class="st-tab v-tab" data-st="v11">赔率狙击</button><!-- fw2_v1172_strategy_tools：策略执行只保留具体策略与策略回测。等权基准降为「等权基准（对照）」研究工具，参数母版/策略复盘也移出页签；经典策略保留三个可交易口径：波动率目标/趋势跟踪/动量轮动 --><button class="st-tab v-tab" data-st="sf" data-sf-mode="vol">波动率目标</button><button class="st-tab v-tab" data-st="sf" data-sf-mode="trend">趋势跟踪</button><button class="st-tab v-tab" data-st="sf" data-sf-mode="mom">动量轮动</button><!-- fw2_v1167_grid_tab_retire（用户 2026-11-28「没必要独立展示，只需要在持仓信号里提示」）：删除「网格计划」独立页签与 #stp-gd 面板；网格只作为杠铃策略的执行提示，继续由交易信号页「持仓信号」的 T13 网格跟踪（网格买入）逐只输出。逐只配置仍保留在本地存储并灌入 SIGNALS_CFG.grid.pf，供 T13 判定；不再提供独立配置页。 --></div><div id="stratHead" class="strat-head" aria-live="polite"></div><!-- fw2_v1176_strategy_p0（2026-12-01 用户「按照建议做」）：①入口纠偏——9 个页签本身就是策略目录，不新增「策略目录」组件，也不把目录塞进配置回测；新增一条随 active tab 更新的 #stratHead 状态头，只显示当前策略/类别/区间/最近运行/参数/读数，不承担导航。②统一引擎入口 sfRunBacktest + contract 元数据（t−1 信号、t 收盘成交、单边 0.05%、现金 2.25%/年、统一基准），sfRun/sfSens/sfRender 全部走同一入口。③SF 结果加统一验证面板（末段 30% 留出、三段区间、与基准相关性、策略间相关性、相对基准边际、多重检验提示）。未新增页签、未改 9 页签顺序、未改回测数值内核。 --><!-- fw2_v1175_review_tab：研究工具条退役——最后一个工具「策略复盘」已是页签，_参数母版_与_等权基准_仍在各自场景入口（v1174） --><div class="st-pane" id="stp-alloc"></div><div class="st-pane" id="stp-bt" style="display:none"></div><div class="st-pane" id="stp-param" style="display:none"></div><div class="st-pane" id="stp-dd" style="display:none"></div><div class="st-pane" id="stp-v11" style="display:none"></div><div class="st-pane" id="stp-sf" style="display:none"></div><div class="st-pane" id="stp-review" style="display:none"></div><!-- v167：场内外对照已下移至 #stp-cards 之后（原共享层位置摘除）--></section>
+<section class="view" id="view-strategy"><!-- fw2_v120_strategy --><!-- fw2_v663_hero_retire：建仓 hero 整块退役（当前市值/完成度→资产配置表、定投月数/下次定投→定投执行 tab 同源重复；可投资金输入框经用户拍板一并删，rulesBudget 引擎按 localStorage fw2_capital_budget_v1 现值继续） --><!-- fw2_v944_budget_inline：可投资金输入框从 section 顶部并入资产配置表标题（用户 2026-11-16 「可以删除，因为资产配置标题有括号里写了」；同一数字原在顶部输入框/表标题/合计行三处重复，且它夹在指数行情条与 tab 按钮之间像页面筛选器） --><div class="strat-tabs v-tabs" id="stratTabs"><!-- fw2_v988f_logic_brain：新增「投资逻辑」一级子模块，并设为进入「策略执行」的默认页（用户 2026-11-18 拍板：tab 名「投资逻辑」／副标题「本工作台唯一的大脑 · 规则唯一写入口」；①–⑦ 59 条可执行规则 + ⑧ 6 条回测验证·逻辑准入；八层「点哪层看哪层」，不在一页平铺） --><!-- fw2_v1236_order_module（用户 2026-12-25「交易清单单独设置模块，放在杠铃资产配置前面」）：T10 四档再平衡调仓单从「杠铃资产配置」内的一张卡提升为「策略执行」的独立子页签——①新增 data-st="order" tab（排在杠铃资产配置之前，默认 active 仍是 alloc，不改首屏）；②新增 #stp-order 面板；③__stratActiveTab / __stratPaneRender / switchStratTab / stratHeadInfo 四处补 order 分支；④renderStratAlloc 不再拼 rebalOrderHtml()（原 v1233 起挂在四桶卡之后）。清单本体 rebalOrderHtml() 与「复制清单 / 复制买入预填清单」两个按钮、调仓理由列、口径脚注一字未改，只换渲染位置。 --><button class="st-tab v-tab" data-st="order">交易清单</button><button class="st-tab v-tab active" data-st="alloc">杠铃资产配置</button><!-- fw2_v1175_review_tab：策略复盘升回独立页签，紧跟杠铃资产配置（用户 2026-11-30「策略复盘作为单独一个子模块展示，放在杠铃资产配置后面」） --><button class="st-tab v-tab" data-st="review">策略复盘</button><!-- fw2_v945_bt_submodules：原「组合回测」一个 tab 拆成两个一级子模块（用户 2026-11-16「这两个子模块放到策略执行下面作为一级子模块展示。名字分别改成持仓回测，自选回测」）——data-st 同为 bt、靠 data-pool 区分，面板仍是同一个 stp-bt，pool 落在 fw2_bt_cfg_v1 里持久化 --><!-- fw2_v1013_strategy_pool：第一个 bt tab 由「持仓回测」改为「配置回测」，池改为 strategy＝内建目标配置 11 只（用户 2026-11-20「持仓回测改成配置回测，内容就是刚刚你按照回测的标的」） --><button class="st-tab v-tab" data-st="bt" data-pool="strategy">配置回测</button><button class="st-tab v-tab" data-st="bt" data-pool="custom">自选回测</button><!-- fw2_v895_plan_merge：定投执行 tab 退役；当月待办与静态参数并入资产配置 tab --><!-- fw2_v1172_strategy_tools：参数母版不再是页签，改为研究工具条入口 --><!--fw2_v1056_invest_master：回测参数（原 ⑧-A/B/C）从投资逻辑 ⑧ 层迁到这里，参数唯一写入口 --><!-- fw2_v1103_dd_rename（用户 2026-11-24 拍板「深跌买入」）：子页签由「回撤档位」（像参数面板）改为策略名「深跌买入」，纯展示文本，data-st="dd" / __DD_STATE 等内部标识不动 --><button class="st-tab v-tab" data-st="dd">深跌买入</button><!-- fw2_v1119_v11_strategy_tab（用户 2026-11-25「V11 赔率狙击不是单纯的信号，是单独的一种投资策略」）：V11 从「交易信号」的第七个内层 tab 迁到「策略执行」独立子模块，顺序放在深跌买入之后（同为策略本体，月度复盘仍收尾）；原信号页保留一个指路条（v1120 起连逐只执行行也删除），不再保留独立 tab。资金池 / 单注 / 止损 / 吊灯口径集中在本页策略卡，交易信号页只留指路。 --><button class="st-tab v-tab" data-st="v11">赔率狙击</button><!-- fw2_v1172_strategy_tools：策略执行只保留具体策略与策略回测。等权基准降为「等权基准（对照）」研究工具，参数母版/策略复盘也移出页签；经典策略保留三个可交易口径：波动率目标/趋势跟踪/动量轮动 --><button class="st-tab v-tab" data-st="sf" data-sf-mode="vol">波动率目标</button><button class="st-tab v-tab" data-st="sf" data-sf-mode="trend">趋势跟踪</button><button class="st-tab v-tab" data-st="sf" data-sf-mode="mom">动量轮动</button><!-- fw2_v1167_grid_tab_retire（用户 2026-11-28「没必要独立展示，只需要在持仓信号里提示」）：删除「网格计划」独立页签与 #stp-gd 面板；网格只作为杠铃策略的执行提示，继续由交易信号页「持仓信号」的 T13 网格跟踪（网格买入）逐只输出。逐只配置仍保留在本地存储并灌入 SIGNALS_CFG.grid.pf，供 T13 判定；不再提供独立配置页。 --></div><div id="stratHead" class="strat-head" aria-live="polite"></div><!-- fw2_v1176_strategy_p0（2026-12-01 用户「按照建议做」）：①入口纠偏——9 个页签本身就是策略目录，不新增「策略目录」组件，也不把目录塞进配置回测；新增一条随 active tab 更新的 #stratHead 状态头，只显示当前策略/类别/区间/最近运行/参数/读数，不承担导航。②统一引擎入口 sfRunBacktest + contract 元数据（t−1 信号、t 收盘成交、单边 0.05%、现金 2.25%/年、统一基准），sfRun/sfSens/sfRender 全部走同一入口。③SF 结果加统一验证面板（末段 30% 留出、三段区间、与基准相关性、策略间相关性、相对基准边际、多重检验提示）。未新增页签、未改 9 页签顺序、未改回测数值内核。 --><!-- fw2_v1175_review_tab：研究工具条退役——最后一个工具「策略复盘」已是页签，_参数母版_与_等权基准_仍在各自场景入口（v1174） --><div class="st-pane" id="stp-order" style="display:none"></div><div class="st-pane" id="stp-alloc"></div><div class="st-pane" id="stp-bt" style="display:none"></div><div class="st-pane" id="stp-param" style="display:none"></div><div class="st-pane" id="stp-dd" style="display:none"></div><div class="st-pane" id="stp-v11" style="display:none"></div><div class="st-pane" id="stp-sf" style="display:none"></div><div class="st-pane" id="stp-review" style="display:none"></div><!-- v167：场内外对照已下移至 #stp-cards 之后（原共享层位置摘除）--></section>
       <!-- v91 fw2_v91_macro_merge：宏观·情绪 独立页曾并入 数据中心 → 宏观数据 分块（v135 已反向拆分，见下） -->
       <!-- fw2_v135_macro_view：宏观数据由「数据中心」分块迁出为独立模块（用户 2026-09-18「宏观数据单独作为一个模块放在数据中心上面」）；#view-data 改名「基金数据」并删除 dcBlocks 切换行（基金数据直接进入内容区，默认总览 Tab） -->
       <section class="view" id="view-macro">
@@ -27492,13 +27492,21 @@ function logicRowHtml(r, d) {
     if (tk) return tk.indexOf('sf:') === 0 ? 'sf' : tk;
     var b = document.querySelector('#view-strategy .st-tab.active');
     var st = b && b.dataset && b.dataset.st;
-    return (st === 'bt' || st === 'alloc' || st === 'review' || st === 'param' || st === 'dd' || st === 'v11' || st === 'sf') ? st : 'alloc'; /* v1056：逻辑面板已迁出；v1119：V11 赔率狙击策略面板；v1154：经典策略；v1167：网格独立页签退役；v1171：四策略拆为一级页签；v1172：工具条页用 #stratTabs[data-tool] 记忆；v1175：策略复盘为页签（data-st=review），工具条退役 */
+    return (st === 'bt' || st === 'alloc' || st === 'order' || st === 'review' || st === 'param' || st === 'dd' || st === 'v11' || st === 'sf') ? st : 'alloc'; /* v1056：逻辑面板已迁出；v1119：V11 赔率狙击策略面板；v1154：经典策略；v1167：网格独立页签退役；v1171：四策略拆为一级页签；v1172：工具条页用 #stratTabs[data-tool] 记忆；v1175：策略复盘为页签（data-st=review），工具条退役；v1236：交易清单为页签（data-st=order） */
   }
   function __stratPaneRender(name) {
     if (name === 'bt') {
       try { renderBacktest(); } catch (e) { console.error('BT_RENDER_ERR', e && e.message, e && e.stack); } /* v350 fw2_v900c_no_silent_catch 阶段③：组合模拟回测（杠铃策略历史组合模拟） */
     } else if (name === 'alloc') {
       try { renderStratAlloc(); } catch (e) { console.error('ALLOC_RENDER_ERR', e && e.message); }
+    } else if (name === 'order') {
+      /* v1236：交易清单独立页签。renderStratOrder 定义在渲染大块（rebalOrderHtml 之后），脚本尚未解析到就被点时
+         同样短延迟重试、未就绪不标记完成（同 dd / v11 的写法），避免这一页永久空白。 */
+      if (typeof window.renderStratOrder !== 'function') {
+        setTimeout(function () { __stratPaneDone[name] = 0; __stratPaneRender(name); }, 400);
+        return;
+      }
+      try { window.renderStratOrder(); } catch (e) { console.error('ORDER_RENDER_ERR', e && e.message); }
     } else if (name === 'review') {
       try { renderStratReview(); } catch (e) { console.error('REVIEW_RENDER_ERR', e && e.message); }
     } else if (name === 'param') {
@@ -34518,6 +34526,27 @@ function brakeCardHtml(opts) {
       + ' 本卡只出清单：不下单、不写「执行」状态、不改持仓与台账；实际买卖请在天天基金 App 手动完成。T10 在 2026-12-24 已升为实盘生效（v1232），一键关＝⑧ 参数取消「T10 杠铃再平衡·四档」。</p>'
       + '</div>';
   }
+  /* fw2_v1236_order_module：交易清单独立页签的渲染入口（#stp-order）。
+     rebalOrderHtml() 本体一字未改（仍是纯返回字符串 + 同周期写 REBAL_ORDER_TXT / REBAL_BUY_TXT），
+     这里只负责把它塞进面板；四档数据尚未就绪时给一句可读提示并自动重试一次，不留空白页。 */
+  window.renderStratOrder = function () {
+    var el = document.getElementById('stp-order');
+    if (!el) return;
+    var h = '';
+    try { h = rebalOrderHtml(); } catch (e) { h = ''; console.error('ORDER_HTML_ERR', e && e.message); }
+    if (!h) {
+      el.innerHTML = '<div class="bucket-bk"><div class="bk-hd"><h4>T10 杠铃再平衡（四档失衡）· 调仓单</h4><span class="bk-badge">数据未就绪</span></div>'
+        + '<p class="bk-note">四档内市值还没算出来（持仓明细或最新净值未载入）。页面会自动重试一次；若仍停在这句，先去「杠铃资产配置」看四桶卡是否正常，再切回来。</p></div>';
+      if (!el.__orderRetry) el.__orderRetry = 0;
+      if (el.__orderRetry < 8) {
+        el.__orderRetry += 1;
+        setTimeout(function () { try { window.renderStratOrder(); } catch (e2) {} }, 1200);
+      }
+      return;
+    }
+    el.__orderRetry = 0;
+    el.innerHTML = h;
+  };
   /* fw2_v1233_t10_order：复制调仓单纯文本。clipboard 需安全上下文（https / localhost），
      本地 file:// 走 textarea+execCommand 兜底；两者都失败时明确提示，不静默。 */
   window.rebalOrderCopy = function (btn) {
@@ -34729,7 +34758,7 @@ function brakeCardHtml(opts) {
        刹车卡与分位卡的内容一行未动，只是拼装顺序挪到主表之后（两卡各自的数据/口径/点击行为不变）。 */
     /* v1233 fw2_v1233_t10_order：四桶卡之后紧跟「T10 四档调仓单」（同一份 barbellPerFund 明细），
        让「超配/低配」直接落到「卖哪只多少钱、补哪只多少钱」，仍为只读清单。 */
-    var html = renderStratTodo() + bucketCardHtml() + rebalOrderHtml() + newMoneyRouteHtml();
+    var html = renderStratTodo() + bucketCardHtml() + newMoneyRouteHtml();   /* fw2_v1236_order_module：调仓单已迁出为独立页签「交易清单」（data-st=order），本页不再拼 rebalOrderHtml() */
     var PILE_COLOR = { '底仓/缓冲': CHART.brand, '进攻/主题': CHART.orange2, '安全垫': '#047857', '对冲': '#b45309' };
     /* fw2_v944_budget_inline：可投资金＝资产配置表标题里的那一格（唯一编辑入口，不再另设顶部输入条）。
        未填时 input 空、placeholder 显基准金额，表格按基准 S.totalTarget 显示（与 v935 口径一致）。 */
@@ -35021,6 +35050,15 @@ function brakeCardHtml(opts) {
       b.onkeydown = function (ev) {
         if (ev.key === 'Enter') { ev.preventDefault(); window.__ALLOC_BUD_UNTIL__ = 0; b.blur(); }
       };
+    })();
+    /* v1236 fw2_v1236_order_module：净值异步到达 / 估值分位到齐 / 预算内联输入触发的重绘，都汇集在 renderStratAlloc 这一处；
+       若用户此刻正停在「交易清单」页签，顺手把清单一起刷新，避免两页数字不同步（order 页自己不取数，靠这里对齐数据源）。
+       判据用面板可见性而非上个 IIFE 的 __stratActiveTab（两者不在同一个闭包）。 */
+    (function syncOrderPane() {
+      var op = document.getElementById('stp-order');
+      if (!op || (op.style && op.style.display === 'none')) return;
+      if (typeof window.renderStratOrder !== 'function') return;
+      try { window.renderStratOrder(); } catch (e) { console.error('ORDER_SYNC_ERR', e && e.message); }
     })();
     /* v240 fw2_v240_nav_fb：异步加载 fund-daily.json 净值缓存（quotes 不可用时兜底市值），加载完重渲染 */
     if (!window.__ALLOC_NAV_TRY__) {
@@ -36524,6 +36562,15 @@ function brakeCardHtml(opts) {
       o.run = vr ? '已有结果' : '未运行';
       o.params = '本金 ' + sfMoney(vc.capital || 0) + ' · 门限 ' + (+(vc.odds || 2.5)).toFixed(2) + ' · 每注 ' + sfMoney(vc.perBet || 0);
       o.kpi = (vr && !vr.err) ? ('账户年化 ' + (vr.cagr == null ? '—' : (vr.cagr >= 0 ? '+' : '') + vr.cagr.toFixed(2) + '%') + ' · 最大回撤 -' + (+vr.mdd || 0).toFixed(2) + '%') : '—';
+    } else if (tab === 'order') {
+      /* v1236：交易清单页签的状态头——只报与清单同源的四档读数，不重复表格内容。 */
+      var oa = null; try { oa = barbellActual(); } catch (eOa) {}
+      var otg = (oa && oa.cfg && oa.cfg.target) || { base: 40, off: 35, bond: 10, hedge: 15 };
+      o.name = '交易清单'; o.kind = 'T10 四档再平衡';
+      o.range = '当前持仓 / 四档偏离';
+      o.run = '随持仓 · 净值现算';
+      o.params = '偏离带 ±' + ((oa && Number(oa.slotBand)) || 5) + 'pp · 四档 ' + otg.base + '/' + otg.off + '/' + otg.bond + '/' + otg.hedge;
+      o.kpi = (oa && oa.tot > 0) ? ('四档内合计 ¥' + Math.round(oa.tot).toLocaleString('zh-CN')) : '—';
     } else if (tab === 'review') {
       o.name = '策略复盘'; o.kind = '复盘工具'; o.range = '月报 / 信号历史'; o.run = '按所选月份'; o.params = '月份选择'; o.kpi = '—';
     } else if (tab === 'param') {
@@ -36570,7 +36617,7 @@ function brakeCardHtml(opts) {
     /* fw2_v1017_lazy_panes：切到资产配置 / 月度复盘时重画该面板（进入页时它们没被画，这里是首次；
        之后再切回来也重画一次，保证看到的是当前数据而不是进页那一刻的旧值，实测 12–14ms）。
        回测由下方 v997 的骨架重建负责，投资逻辑由 v1004 的逻辑分支负责，两边都不在这里重复。 */
-    if (name === 'alloc' || name === 'review' || name === 'param' || name === 'dd' || name === 'v11' || name === 'sf') __stratPaneRender(name);
+    if (name === 'alloc' || name === 'order' || name === 'review' || name === 'param' || name === 'dd' || name === 'v11' || name === 'sf') __stratPaneRender(name);
     if (name === 'bt' && pool) {
       try {
         window.__btCfgScope = null;   /* v988j：回测页不属于 ⑧ 层编辑态 */
