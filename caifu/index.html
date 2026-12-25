@@ -1153,6 +1153,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .bucket-bk .bkt-bar i { display:block; height:100%; border-radius:3px; background:var(--bc,#1D4ED8); max-width:100%; }
 .bucket-bk .bkt-bar em { position:absolute; top:-2px; width:2px; height:9px; background:#101828; border-radius:1px; }
 .bucket-bk .bkt-f { font-size:10.5px; color:var(--muted,#667085); line-height:1.45; }
+/* fw2_v1241_unify_read：「执行后」读数行（清单做完的落点，由 mergedOrderHtml 同一函数算出） */
+.bucket-bk .bkt-x { font-size:11px; color:var(--text,#101828); line-height:1.5; }
+.bucket-bk .bkt-x .warn { color:#A32D2D; font-weight:700; font-size:10.5px; }
 .bucket-bk .bk-note { margin:8px 0 0; font-size:11px; color:var(--muted,#667085); line-height:1.55; }
 @media (max-width:640px) { .bucket-bk .bk-grid { grid-template-columns:1fr; } }
 /* fw2_v1132_new_money_route：新钱按四桶缺口比例分配；只给路线，不执行交易。 */
@@ -1233,22 +1236,30 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (max-width:900px) { .rk-narrow-hint { display:block; margin:0 0 4px; font-size:10.5px; color:var(--slate-500,#64748B); } }
 .bucket-bk .rk-tbl tr.grp td { background:var(--panel-2,#F8FAFC); font-weight:700; color:var(--text,#101828); }
 .bucket-bk .rk-tbl tr.total td { font-weight:700; color:var(--text,#101828); border-bottom:0; }
-.bucket-bk .rk-tbl.rk-sub th:nth-child(1) { width:18%; }
-.bucket-bk .rk-tbl.rk-sub th:nth-child(2) { width:11%; }
-.bucket-bk .rk-tbl.rk-sub th:nth-child(3) { width:11%; }
+.bucket-bk .rk-tbl.rk-sub th:nth-child(1) { width:16%; }
+.bucket-bk .rk-tbl.rk-sub th:nth-child(2) { width:9%; }
+.bucket-bk .rk-tbl.rk-sub th:nth-child(3) { width:9%; }
 .bucket-bk .rk-tbl.rk-sub th:nth-child(4) { width:9%; }
-.bucket-bk .rk-tbl.rk-sub th:nth-child(5) { width:11%; }
-.bucket-bk .rk-tbl.rk-sub th:nth-child(6) { width:13%; }
+.bucket-bk .rk-tbl.rk-sub th:nth-child(5) { width:7%; }
+.bucket-bk .rk-tbl.rk-sub th:nth-child(6) { width:15%; }
 /* fw2_v1238_merge_order：明细表由 6 列扩到 7 列（四档/动作前/动作后/目标/偏离/市值/动作），重新分配宽度，
-   否则沿用 6 列宽度会让最后一列被表外挤出（v505d 列错位同型风险）。 */
-.bucket-bk .rk-tbl.rk-sub th:nth-child(7) { width:27%; }
-.bucket-bk .rk-tbl.rk-sub th:nth-child(7), .bucket-bk .rk-tbl.rk-sub td:nth-child(7) { text-align:left; }
-/* 明细表 7 列：除首列与「动作」列外全部右对齐（覆盖主表第 2/3 列的左对齐规则，特异性更高） */
+   否则沿用 6 列宽度会让最后一列被表外挤出（v505d 列错位同型风险）。
+   fw2_v1241_unify_read：v1241 在「动作后」与「目标」之间插入第 4 列「执行后」，表共 8 列，
+   第 8 列「动作」仍左对齐。
+   fw2_v1241_dev_pair：偏离列改为「动作后 → 执行后」两个数后，第 6 列要放得下 −29.5pp → 0.0pp，
+   宽度再分为 16/9/9/9/7/15/10/25（合计 100%；538 窄屏 91px 会截 2–5px，15% 起不再截）。 */
+/* fw2_v1241_dev_pair：偏离列两个数（动作后灰字 → 执行后着色），左值降一级以免与执行后抢读数 */
+.bucket-bk .rk-tbl.rk-sub td .rk-dev0 { color:var(--muted,#667085); font-weight:400; }
+.bucket-bk .rk-tbl.rk-sub th:nth-child(7) { width:10%; }
+.bucket-bk .rk-tbl.rk-sub th:nth-child(8) { width:25%; }
+.bucket-bk .rk-tbl.rk-sub th:nth-child(8), .bucket-bk .rk-tbl.rk-sub td:nth-child(8) { text-align:left; }
+/* 明细表 8 列：除首列与「动作」列外全部右对齐（覆盖主表第 2/3 列的左对齐规则，特异性更高） */
 .bucket-bk .rk-tbl.rk-sub th:nth-child(2), .bucket-bk .rk-tbl.rk-sub td:nth-child(2),
 .bucket-bk .rk-tbl.rk-sub th:nth-child(3), .bucket-bk .rk-tbl.rk-sub td:nth-child(3),
 .bucket-bk .rk-tbl.rk-sub th:nth-child(4), .bucket-bk .rk-tbl.rk-sub td:nth-child(4),
 .bucket-bk .rk-tbl.rk-sub th:nth-child(5), .bucket-bk .rk-tbl.rk-sub td:nth-child(5),
-.bucket-bk .rk-tbl.rk-sub th:nth-child(6), .bucket-bk .rk-tbl.rk-sub td:nth-child(6) { text-align:right; }
+.bucket-bk .rk-tbl.rk-sub th:nth-child(6), .bucket-bk .rk-tbl.rk-sub td:nth-child(6),
+.bucket-bk .rk-tbl.rk-sub th:nth-child(7), .bucket-bk .rk-tbl.rk-sub td:nth-child(7) { text-align:right; }
 .bucket-bk .rk-tbl td.s { color:#A32D2D; font-weight:700; }
 .bucket-bk .rk-tbl td.b { color:#12693A; font-weight:700; }
 
@@ -1879,7 +1890,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 <!-- fw2_v1215_xirr_full_flows（2026-12-15 用户「剩下的工作继续完成」）：TRADE_QUERY 跨日配额恢复后重跑 gen_account_xirr.py，补齐 2018–2026 全量「卖出回银行卡」外部流出（22 笔 → 48 笔，withdraw 156,888.85 → 250,704.66），期初 2025-10-31 账户总资产由 75,267.90 修正为 169,173.75、XIRR 由 +0.52% 修正为 +0.22%（to 2026-12-14 / terminal 20,569.33）。旧值偏低根因：部分年份 trade_list 失败被旧写法 `or {}` 吞成 0 笔（v1211 已加 _call_fail guard，本次 0 失败）。只换内嵌快照，不动 XIRR 求解公式（二分 300 次）、不动现金流判定（充值=流入、取现+卖出回银行卡=流出）。 --><!-- fw2_v1216_data_refresh: 2026-12-15 全量数据刷新（fund 净值到 12-14 / 宏观到 12-15），仅升版记痕 -->
 <!-- fw2_v1218_amt_intraday_quarantine · 2026-12-18 · 成交额日序列不再落当日未结算盘中值（15:35 前摘除，跨日钉死根因）；check_hold_consistency C 项承认账户侧 holding_list≠holding_total 的小额轧差（≤50 元，逐字标注金额）；_rebuild_amt_raw 取数重试 3→8 次（东财 push2his 大响应偶发 RST） -->
 <!-- fw2_v1217_xirr_refresh: 2026-12-15 数据刷新后 XIRR 期末对齐账户总资产 20,647.81（to=2026-12-15） -->
-<span id="verBadge" class="ver-badge">v1240</span><!-- fw2_v1240_mva_note_branch（2026-12-25）：v1239 那行说明原来只写「差额是卖出所得现金」，在「零卖出 + 有网格买入」时方向相反会写反。改为方向中性措辞——「与动作前的差额 ¥X 是这一步还没落地的钱（卖出所得现金待回补，或网格买入已先计入而款/份额还没动）」，并用 Math.abs 显示金额；不加分支、不引入第二套文案。计算与清单金额零改动。 --><!-- fw2_v1239_mva_note（2026-12-25 补一句口径说明，不改任何计算）：合并清单折叠明细的「动作后」占比按动作前合计作分母（卖出所得是现金、尚未回补档内），四档加起来 <100%（实测 72.8%），容易被读成「占比算错了」。在明细表下补一行动态说明：动作后四档合计金额 + 占四档内百分比 + 差额＝卖出待回补现金 + 按清单买回后回到 100%，并注明「偏离列按同一分母算，不要拿动作后列横比」；数值全部现算（mvAAll = 各档 mvA 之和），无写死。 --><!-- fw2_v1238_merge_order（2026-12-25 用户「持仓信号 · 需要执行的动作和 T10 杠铃再平衡（四档失衡）· 调仓单需要合并成一个表格，本质上都是需要交易的清单，只是调仓原因不一样，并且杠铃配置需要结合持仓信号需要执行的动作后做再平衡」）：①一张表替代 v1237 的上下两块——新函数 mergedOrderHtml(rows) 成为 window.rebalOrderCardHtml 的唯一实现，v1237 的「上半标的级动作表」不再单独渲染（卡内 #sigActCard 只作容器）；列＝方向/档位/基金/金额/参考净值/≈份额/依据与理由，先卖段（标的级 → 四档超配减仓）后买段（标的级网格 → 四档低配补入），同一只同向合并成一行、金额相加、理由两段（①标的级/档位 ②量级与口径）。②再平衡改「结合标的级动作后重算」：先把逐只动作折成动作后市值（全出→0、减仓按「减1/4」等比例或方案里的 ¥金额、网格买入按「网格买入 ¥N/档」加回、拦截不新增买入、条件式未达价不预扣），再用它算四档占比与偏离；分母仍取动作前四档内合计（卖出所得是现金、随后补回档内，缩小分母会让占比凭空变大）。③买入侧排除「标的级要卖」与「拦截」的标的（止损的钱不买回同一只），缺口由档内其余标的按动作后市值占比承接；买入金额优先用标的级卖出所得支付、不足才动超配档（只减到够付，剩余超配留档并写明）。④明细表由 6 列扩 7 列（动作前/动作后占比对照），CSS 新增 .rk-merge 列宽 6/9/22/10/9/9/35 与 .rk-sub 7 列重分配（防止 v505d 型列错位）。⑤旧口径 rebalOrderHtml() 保留但不再渲染；「复制清单」不再重复前置 __sigOrderTxt（合并文本已含标的级段）。⑥金额与 _trade_entry_v2_t10.py 的 5 笔 ¥3,773 授权快照已不一致，脚注写明「须重新授权锁新金额」，脚本常量未改。仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1237_sig_order（2026-12-25 用户「交易清单是不是放在交易信号里比较好？放信号效率前面，点击交易信号直接显示清单」＋「新的交易清单要包含持仓信号里需要执行的信号」，选方案 A）：①撤掉 v1236 在「策略执行」里的 data-st="order" 页签与 #stp-order 面板，9 个 tab 复原（清单只留一处，不再双份维护）；②「交易信号」内层新增第一颗 data-sigtab="order"「交易清单」并设为默认落点（_sigTab='order'；fw2_sig_tab_v1 只写不读，故每次进来都先看清单，不记忆上次）；③清单页上半＝持仓信号「行动」档逐只动作表（信号代码＋中文名／基金／行动方案／数据日，排除 T10 汇总行），下半＝原 T10 四档再平衡调仓单（rebalOrderHtml 本体未改）【已由 v1238 合并为一张表】；④同码冲突（标的级要卖、再平衡要买）只提示红字、不改金额，保住与 _trade_entry_v2_t10.py 的逐行对账；⑤「复制清单」文本合并两块。仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1236_order_module（2026-12-25 用户「交易清单单独设置模块，放在杠铃资产配置前面」）：T10 四档再平衡调仓单从「杠铃资产配置」里的一张卡，升为「策略执行」的独立子页签。①#stratTabs 在「杠铃资产配置」前插入 data-st="order"「交易清单」按钮（默认 active 仍在 alloc，首屏不变）；②新增 #stp-order 面板（排在 stp-alloc 之前）；③__stratActiveTab 白名单加 order、__stratPaneRender 加 order 分支（未就绪 400ms 重试，同 dd/v11）、switchStratTab 的重绘名单加 order；④stratHeadInfo 加 order 分支（状态头显示「交易清单 · T10 四档再平衡」+ 偏离带/四档目标/四档内合计）；⑤renderStratAlloc 拼装去掉 rebalOrderHtml()。清单本体、调仓理由列、两个复制按钮、口径脚注一律未改，只换渲染位置；仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1235_rebal_why（2026-12-25 用户「清单内加上卖出，买入理由」）：调仓单表第 7 列由「说明」改为「调仓理由」，两行——第一行＝该档为什么动（结构占比 vs 目标 → 偏离 pp ＋ 该档本次需调金额，收缩时隐去金额），第二行＝为什么动这一只（档内当前市值占比 ＋ 本次金额占它自身市值的百分比，卖出另给「卖后余 %」；新开仓档给配置权 w）。数据全部取自 barbellPerFund 的 mv/qty/px 与目标权重现算，未写死数字；CSS 仅对第 7 列解除 nowrap+省略号并给 why-k 灰字，列宽 7/10/27/11/10/10/25（原 7/11/28/12/11/11/20），min-width 620→700。「复制清单」文本每行追加「｜理由」；「复制买入预填清单」保持「代码 名称 整数金额」纯净格式不变（脚本逐行对账依赖它）。未动：算法（偏离门槛 slotBand、档内市值占比分摊、两侧等比收缩）、金额口径、买卖合计、取价链、下单边界。 --><!-- fw2_v1234_t10_prefill（2026-12-25 用户「需要」——把 T10 调仓单接到一键预填）：页面侧只做两件事，不做「页面直接下单」的假承诺（GitHub Pages 上的浏览器调不到本机 ttskill CLI）。①调仓单卡新增第二个按钮「复制买入预填清单」，与 _trade_entry_v2_t10.py 的 PLAN 同格式（`代码 名称 整数金额`），便于与脚本/App 逐行对账；文本存 IIFE 内 `REBAL_BUY_TXT`，复用同一入口 window.rebalOrderCopy，按按钮 data-kind="buy" 选文本，**不新增全局键**（check_globals 仍 286）。②脚注新增「买入侧可预填 / 卖出侧必须手动赎回」段落，写明脚本名、授权锁 3,773 元、快照会作废、赎回款到账后再买。**脚本侧（不在 index.html）**：新增 edit_work/_trade_entry_v2_t10.py（PLAN 锁 5 笔 3,773，默认 dry-run，--open 显式）+ _audit_trade_entry_v2.py（41 项硬卡，含 AST 断言 build_input 不引用 SELL_PLAN、intent 只有 purchase）；AGENTS.md 登记「2026-12-25 T10 买入侧授权（C）」；PIPELINES 新增 P7b。**边界**：卖出侧（012920/160422/020712/016452/000912）只打印不预填——open_h5 只支持 purchase，赎回由用户在 App 手动完成；本卡仍不下单、不写执行状态、不改持仓台账。 --><!-- fw2_v1233_t10_order（2026-12-25 用户「继续」，承接 2026-12-24「T10 升实盘」后的落地提问：让四档失衡不只出提示、还能给出具体调仓单）：
+<span id="verBadge" class="ver-badge">v1241</span><!-- fw2_v1241_unify_read（2026-12-25 用户三问答复「1、授权 2、可以 3、统一读数」）：①新增全局 window.sigActRows()——把信号页「行动档 → 清单行」的构造与过滤（剔 P1/P2 穿透个股、剔三态＝关、只留 lvl=act、剔 T10 汇总行）抽成可供四桶卡调用的入口，读 window.__sigAllRows；后者在 renderSignalDash 每次渲染时刷新（原来只有加载期赋过一次，信号重算后四桶卡会读到另一批行）。②mergedOrderHtml(argRows) 支持无参调用（自动取上者），新增第 ⑥ 段「执行后落点」：pileF ＝ 动作后市值再叠加「档位级」（src='reb'）买卖，**只加 reb 不加 act**（标的级网格买入已在 mvA 里，再加会重复计入）；分母 totF ＝ tot − net，所以执行后占比加总恰为 100%。③明细表 7 列 → 8 列，在「动作后」后插入「执行后」（仍偏离标红），mvAAll 说明行后补一句「执行后＝全部做完的落点，四桶卡同源」。④四桶卡（bucketCardHtml）每档新增「执行后 X% · ±pp（仍偏离）」行，读数取自 window.rebalOrderCardHtml() 返回的 info（LAST_MERGE），信号未就绪显示「—」而不是假装达标；卡内口径段改写为「实际＝动作前 / 执行后＝清单做完 / 动作后＝中间态」。⑤复制清单文本的四档行补「→ 执行后」。⑥脚注「预填脚本快照已作废」改为「已按本单重新授权（2026-12-25 授权 D）5 笔 ¥5,319」。未动：信号判定 / 阈值 / 三态、取价链、买卖金额算法、下单边界。 --><!-- fw2_v1240_mva_note_branch（2026-12-25）：v1239 那行说明原来只写「差额是卖出所得现金」，在「零卖出 + 有网格买入」时方向相反会写反。改为方向中性措辞——「与动作前的差额 ¥X 是这一步还没落地的钱（卖出所得现金待回补，或网格买入已先计入而款/份额还没动）」，并用 Math.abs 显示金额；不加分支、不引入第二套文案。计算与清单金额零改动。 --><!-- fw2_v1239_mva_note（2026-12-25 补一句口径说明，不改任何计算）：合并清单折叠明细的「动作后」占比按动作前合计作分母（卖出所得是现金、尚未回补档内），四档加起来 <100%（实测 72.8%），容易被读成「占比算错了」。在明细表下补一行动态说明：动作后四档合计金额 + 占四档内百分比 + 差额＝卖出待回补现金 + 按清单买回后回到 100%，并注明「偏离列按同一分母算，不要拿动作后列横比」；数值全部现算（mvAAll = 各档 mvA 之和），无写死。 --><!-- fw2_v1238_merge_order（2026-12-25 用户「持仓信号 · 需要执行的动作和 T10 杠铃再平衡（四档失衡）· 调仓单需要合并成一个表格，本质上都是需要交易的清单，只是调仓原因不一样，并且杠铃配置需要结合持仓信号需要执行的动作后做再平衡」）：①一张表替代 v1237 的上下两块——新函数 mergedOrderHtml(rows) 成为 window.rebalOrderCardHtml 的唯一实现，v1237 的「上半标的级动作表」不再单独渲染（卡内 #sigActCard 只作容器）；列＝方向/档位/基金/金额/参考净值/≈份额/依据与理由，先卖段（标的级 → 四档超配减仓）后买段（标的级网格 → 四档低配补入），同一只同向合并成一行、金额相加、理由两段（①标的级/档位 ②量级与口径）。②再平衡改「结合标的级动作后重算」：先把逐只动作折成动作后市值（全出→0、减仓按「减1/4」等比例或方案里的 ¥金额、网格买入按「网格买入 ¥N/档」加回、拦截不新增买入、条件式未达价不预扣），再用它算四档占比与偏离；分母仍取动作前四档内合计（卖出所得是现金、随后补回档内，缩小分母会让占比凭空变大）。③买入侧排除「标的级要卖」与「拦截」的标的（止损的钱不买回同一只），缺口由档内其余标的按动作后市值占比承接；买入金额优先用标的级卖出所得支付、不足才动超配档（只减到够付，剩余超配留档并写明）。④明细表由 6 列扩 7 列（动作前/动作后占比对照），CSS 新增 .rk-merge 列宽 6/9/22/10/9/9/35 与 .rk-sub 7 列重分配（防止 v505d 型列错位）。⑤旧口径 rebalOrderHtml() 保留但不再渲染；「复制清单」不再重复前置 __sigOrderTxt（合并文本已含标的级段）。⑥金额与 _trade_entry_v2_t10.py 的 5 笔 ¥3,773 授权快照已不一致，脚注写明「须重新授权锁新金额」，脚本常量未改。仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1237_sig_order（2026-12-25 用户「交易清单是不是放在交易信号里比较好？放信号效率前面，点击交易信号直接显示清单」＋「新的交易清单要包含持仓信号里需要执行的信号」，选方案 A）：①撤掉 v1236 在「策略执行」里的 data-st="order" 页签与 #stp-order 面板，9 个 tab 复原（清单只留一处，不再双份维护）；②「交易信号」内层新增第一颗 data-sigtab="order"「交易清单」并设为默认落点（_sigTab='order'；fw2_sig_tab_v1 只写不读，故每次进来都先看清单，不记忆上次）；③清单页上半＝持仓信号「行动」档逐只动作表（信号代码＋中文名／基金／行动方案／数据日，排除 T10 汇总行），下半＝原 T10 四档再平衡调仓单（rebalOrderHtml 本体未改）【已由 v1238 合并为一张表】；④同码冲突（标的级要卖、再平衡要买）只提示红字、不改金额，保住与 _trade_entry_v2_t10.py 的逐行对账；⑤「复制清单」文本合并两块。仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1236_order_module（2026-12-25 用户「交易清单单独设置模块，放在杠铃资产配置前面」）：T10 四档再平衡调仓单从「杠铃资产配置」里的一张卡，升为「策略执行」的独立子页签。①#stratTabs 在「杠铃资产配置」前插入 data-st="order"「交易清单」按钮（默认 active 仍在 alloc，首屏不变）；②新增 #stp-order 面板（排在 stp-alloc 之前）；③__stratActiveTab 白名单加 order、__stratPaneRender 加 order 分支（未就绪 400ms 重试，同 dd/v11）、switchStratTab 的重绘名单加 order；④stratHeadInfo 加 order 分支（状态头显示「交易清单 · T10 四档再平衡」+ 偏离带/四档目标/四档内合计）；⑤renderStratAlloc 拼装去掉 rebalOrderHtml()。清单本体、调仓理由列、两个复制按钮、口径脚注一律未改，只换渲染位置；仍不下单、不写执行状态、不改持仓与台账。 --><!-- fw2_v1235_rebal_why（2026-12-25 用户「清单内加上卖出，买入理由」）：调仓单表第 7 列由「说明」改为「调仓理由」，两行——第一行＝该档为什么动（结构占比 vs 目标 → 偏离 pp ＋ 该档本次需调金额，收缩时隐去金额），第二行＝为什么动这一只（档内当前市值占比 ＋ 本次金额占它自身市值的百分比，卖出另给「卖后余 %」；新开仓档给配置权 w）。数据全部取自 barbellPerFund 的 mv/qty/px 与目标权重现算，未写死数字；CSS 仅对第 7 列解除 nowrap+省略号并给 why-k 灰字，列宽 7/10/27/11/10/10/25（原 7/11/28/12/11/11/20），min-width 620→700。「复制清单」文本每行追加「｜理由」；「复制买入预填清单」保持「代码 名称 整数金额」纯净格式不变（脚本逐行对账依赖它）。未动：算法（偏离门槛 slotBand、档内市值占比分摊、两侧等比收缩）、金额口径、买卖合计、取价链、下单边界。 --><!-- fw2_v1234_t10_prefill（2026-12-25 用户「需要」——把 T10 调仓单接到一键预填）：页面侧只做两件事，不做「页面直接下单」的假承诺（GitHub Pages 上的浏览器调不到本机 ttskill CLI）。①调仓单卡新增第二个按钮「复制买入预填清单」，与 _trade_entry_v2_t10.py 的 PLAN 同格式（`代码 名称 整数金额`），便于与脚本/App 逐行对账；文本存 IIFE 内 `REBAL_BUY_TXT`，复用同一入口 window.rebalOrderCopy，按按钮 data-kind="buy" 选文本，**不新增全局键**（check_globals 仍 286）。②脚注新增「买入侧可预填 / 卖出侧必须手动赎回」段落，写明脚本名、授权锁 3,773 元、快照会作废、赎回款到账后再买。**脚本侧（不在 index.html）**：新增 edit_work/_trade_entry_v2_t10.py（PLAN 锁 5 笔 3,773，默认 dry-run，--open 显式）+ _audit_trade_entry_v2.py（41 项硬卡，含 AST 断言 build_input 不引用 SELL_PLAN、intent 只有 purchase）；AGENTS.md 登记「2026-12-25 T10 买入侧授权（C）」；PIPELINES 新增 P7b。**边界**：卖出侧（012920/160422/020712/016452/000912）只打印不预填——open_h5 只支持 purchase，赎回由用户在 App 手动完成；本卡仍不下单、不写执行状态、不改持仓台账。 --><!-- fw2_v1233_t10_order（2026-12-25 用户「继续」，承接 2026-12-24「T10 升实盘」后的落地提问：让四档失衡不只出提示、还能给出具体调仓单）：
 ①单源：把 barbellActual 内部的逐只取价/汇总抽成 `barbellPerFund()`（per[] 逐只 code/name/pile/w/mv/px/qty + pileMv + tot + cfg），barbellActual 改为调用它并保持返回结构与取价链逐位不变（preclose→price→fund-daily nav→cost）；任何要逐只金额的地方只从这里取，禁止再写第二套。
 ②新卡：策略执行·杠铃资产配置「四桶目标 vs 实际」之后新增「T10 杠铃再平衡（四档失衡）· 调仓单」（rebalOrderHtml），门槛与 T10 完全一致（|结构占比−目标| ≥ 纲领 slotBand，默认 5pp），不另设阈值：
    - 卖出＝超配档按档内各只市值占比分摊；买入＝低配档按该档现有市值占比分摊，该档零持仓时按配置权重（w）新开仓；
@@ -20435,6 +20446,9 @@ function renderSignalDash() {
     var _lgLv = function (r) { return _lgMark(r) === 'obs' ? 'watch' : (r && r.lvl); };
     var _lgN = function (arr, lv) { return (arr || []).filter(function (r) { return _lgLv(r) === lv; }).length; };
     var _lgOffN = 0, _lgObsN = 0;
+    /* fw2_v1241_unify_read：把「本次渲染用的信号结果」挂到全局缓存，供 window.sigActRows()（四桶卡「执行后」
+       与合并清单的无参调用）取同一份行——原来只有加载期 L11921 赋过一次 __sigAllRows，信号重算后两处会读到不同批次。 */
+    try { window.__sigAllRows = rows; } catch (e) {}
     ((rows.hold || []).concat(watchRows || [], rows.screen || [], (mk && mk.rows) || [])).forEach(function (r) {
       var m = _lgMark(r); if (m === 'off') _lgOffN++; else if (m === 'obs') _lgObsN++;
     });
@@ -34421,6 +34435,11 @@ function brakeCardHtml(opts) {
     ];
     var money = function (v) { return '¥' + Math.round(Number(v) || 0).toLocaleString('zh-CN'); };
     var pp1 = function (v) { return (v == null || !isFinite(v)) ? '—' : (v > 0 ? '+' : '') + v.toFixed(1) + 'pp'; };
+    /* fw2_v1241_unify_read：本卡的「执行后」＝交易清单把这份清单做完的落点，数字由 mergedOrderHtml 同一函数算，
+       两处不再各算一套（此前本卡只有「实际」，清单有「动作后」，同页两套读数互相打架）。信号未就绪时留「—」。 */
+    var mg = null;
+    try { var _mg = (typeof window.rebalOrderCardHtml === 'function') ? window.rebalOrderCardHtml() : null; mg = (_mg && _mg.info) || null; } catch (e) { mg = null; }
+    var mgReady = !!(mg && mg.ready && mg.pileF && mg.totF > 0);
     var tiles = PILE.map(function (p) {
       var tgt = Number(tg[p.k]) || 0;
       var tgtAmt = plan * tgt / 100;
@@ -34429,11 +34448,17 @@ function brakeCardHtml(opts) {
       var prog = tgtAmt > 0 ? mv / tgtAmt * 100 : null;
       var dev = share == null ? null : share - tgt;
       var warn = dev != null && Math.abs(dev) >= band;
+      var mf = mgReady ? (Number(mg.pileF[p.k]) || 0) : null;
+      var shF = (mf == null) ? null : mf / mg.totF * 100;
+      var devF = shF == null ? null : shF - tgt;
+      var onF = devF != null && Math.abs(devF) >= band;
       return '<div class="bkt" style="--bc:' + p.c + '">'
         + '<div class="bkt-h"><b>' + p.name + '</b><span class="' + (warn ? 'warn' : 'ok') + '">' + (dev == null ? '待数据' : pp1(dev)) + '</span></div>'
         + '<div class="bkt-t">目标 <b>' + tgt + '%</b> · ' + money(tgtAmt) + '</div>'
         + '<div class="bkt-a">实际 ' + (share == null ? '—' : share.toFixed(1) + '%') + ' · ' + money(mv) + '</div>'
         + '<div class="bkt-bar"><i style="width:' + (share == null ? 0 : Math.max(0, Math.min(100, share))) + '%"></i><em style="left:' + Math.max(0, Math.min(100, tgt)) + '%"></em></div>'
+        + '<div class="bkt-x">执行后 ' + (shF == null ? '—' : '<b>' + shF.toFixed(1) + '%</b> · ' + pp1(devF))
+        + (onF ? ' <span class="warn">仍偏离</span>' : '') + '</div>'
         + '<div class="bkt-f">金额到位 ' + (prog == null ? '—' : prog.toFixed(1) + '%') + ' · ' + (warn ? '结构偏离 ≥' + band + 'pp' : '结构在带内') + '</div>'
         + '</div>';
     }).join('');
@@ -34441,7 +34466,9 @@ function brakeCardHtml(opts) {
       + '<div class="bk-hd"><h4>四桶目标 vs 实际</h4><span class="bk-badge">目标 40 / 35 / 10 / 15</span></div>'
       + '<div class="bk-sum">四档内实际合计 <b>' + money(tot) + '</b> · 策略目标 <b>' + money(plan) + '</b> · 金额到位 <b>' + (plan > 0 ? (tot / plan * 100).toFixed(1) + '%' : '—') + '</b>；结构看占比偏离，进度看金额到位，两个分母不能互相替代。</div>'
       + '<div class="bk-grid">' + tiles + '</div>'
-      + '<p class="bk-note">口径：只算配置档位（barbell.funds）内的持仓，不含计划外标的、在途买入与账户现金；实际占比分母＝四档内合计，金额到位分母＝5 万策略主基准（2026-11-26 已拍板，资产配置表标题预算已同步为 50,000）。<b>若你以后改「资产配置」表标题的预算金额，那是该表自己的计划拆解口径，不能与本卡 5 万到位率对拍。</b>结构偏离带 ±' + band + 'pp（取自投资纲领「四档偏离带」，改纲领即时生效，默认 5pp）；不改 T10 杠铃失衡（四档偏离带）判定，也不触发再平衡。</p>'
+      + '<p class="bk-note">口径：<b>实际</b>＝当前持仓占比（动作前）；<b>执行后</b>＝「交易信号 · 交易清单」那张表全部做完的落点（动作后市值再叠加档位级买卖），数字由同一函数算出，两处不会打架——清单里多出来的「动作后」是中间态（只做完标的级止损/止盈），不是第三个口径。'
+      + (mgReady ? '' : '（当前信号未就绪，执行后显示「—」；打开「交易信号」页后本卡会重绘。）')
+      + '只算配置档位（barbell.funds）内的持仓，不含计划外标的、在途买入与账户现金；实际占比分母＝四档内合计，金额到位分母＝5 万策略主基准（2026-11-26 已拍板，资产配置表标题预算已同步为 50,000）。<b>若你以后改「资产配置」表标题的预算金额，那是该表自己的计划拆解口径，不能与本卡 5 万到位率对拍。</b>结构偏离带 ±' + band + 'pp（取自投资纲领「四档偏离带」，改纲领即时生效，默认 5pp）；不改 T10 杠铃失衡（四档偏离带）判定，也不触发再平衡。</p>'
       + '</div>';
   }
   /* fw2_v1132_new_money_route：新钱分配路线（补足 5 万、不卖出）。
@@ -34518,10 +34545,50 @@ function brakeCardHtml(opts) {
      ⑤ 旧口径 rebalOrderHtml()（v1233–v1237 四档独立清单）保留函数但不再渲染；本表金额与
         _trade_entry_v2_t10.py 的 5 笔 ¥3,773 快照不再一致，预填前必须重新授权（脚本常量不得自行改）。
      参数 argRows＝信号页「行动档」逐条原始行（{code,name,sig,plan,dir}）；缺省时退化为纯四档口径。 */
+  /* fw2_v1241_unify_read（2026-12-25 用户「统一读数」）：把信号页「行动档 → 清单行」的构造抽成全局入口，
+     让信号页（有 _holdSig 局部量）与四桶卡（只有 window.__sigAllRows 缓存）拿到的是同一批行、同一套过滤。
+     过滤规则与 signalDash 内 _raw 完全一致：剔除 P1/P2 穿透个股行、剔三态=关的行、只留 lvl=act、剔除 T10 汇总行。
+     返回 null 表示信号尚未就绪（不要当成「无动作」，四桶卡据此显示「—」而不是「执行后 目标达成」）。 */
+  window.sigActRows = function () {
+    var all = window.__sigAllRows;
+    if (!all || !Array.isArray(all.hold) || !all.hold.length) return null;
+    var mark = function (r) { try { return window.logicSigMark ? window.logicSigMark(r) : ''; } catch (e) { return ''; } };
+    var dirOf = function (p) {
+      var s = String(p || '');
+      if (s.indexOf('【买入】') >= 0) return 'buy';
+      if (s.indexOf('【卖出】') >= 0) return 'sell';
+      if (s.indexOf('【持有】') >= 0) return 'hold';
+      return 'other';
+    };
+    return all.hold.filter(function (r) {
+      if (!r) return false;
+      var c = String(r.code || '');
+      if (c === 'P1' || c === 'P2') return false;          /* 穿透个股行，不是基金动作 */
+      if (mark(r) === 'off') return false;                  /* 三态：关 */
+      return r.lvl === 'act' && c !== 'T10';                /* T10 是四档汇总行，由再平衡段承接 */
+    }).map(function (r) {
+      var p = String(r.plan || r.thrAct || '');
+      var d = dirOf(p);
+      try {
+        var side = (typeof actPrioOf === 'function') ? (actPrioOf(r) || {}).side : null;
+        if (side === '卖') d = 'sell';
+        else if (side === '买') d = 'buy';
+        else if (side === '混合') d = 'mixed';
+        else if (side === '拦截' || side === '观察') d = 'block';
+      } catch (e) {}
+      return { code: String(r.code || ''), name: r.name || String(r.code || ''), sig: String(r.sig || ''),
+        plan: p || '—', dd: r.dd || '', dir: d };
+    });
+  };
+  /* 最近一次合并清单的「执行后」口径快照（四桶卡用，避免为同一组数字跑第二套算法） */
+  var LAST_MERGE = null;
   function mergedOrderHtml(argRows) {
     var act = (typeof barbellActual === 'function') ? barbellActual() : null;
     var det = (typeof barbellPerFund === 'function') ? barbellPerFund() : null;
+    LAST_MERGE = null;
     if (!act || !det || !(act.tot > 0)) return '';
+    /* v1241：无参调用（四桶卡要「执行后」读数）时自己从全局信号缓存取行动档行——与信号页 _raw 同一过滤、同一批数据 */
+    var _rowsIn = Array.isArray(argRows) ? argRows : ((typeof window.sigActRows === 'function') ? window.sigActRows() : null);
     var tot = act.tot;
     var tg = (act.cfg && act.cfg.target) || { base: 40, off: 35, bond: 10, hedge: 15 };
     var band = Number(act.slotBand) || 5;
@@ -34544,7 +34611,7 @@ function brakeCardHtml(opts) {
     det.per.forEach(function (x) { pxBy[x.code] = x; });
     /* ---- ① 标的级动作 → 逐只卖出/买入额 ---- */
     var actInfo = {}, actCodes = [];
-    (Array.isArray(argRows) ? argRows : []).forEach(function (r) {
+    (_rowsIn || []).forEach(function (r) {
       var c = c6of(r && r.code);
       if (!c) return;
       var x = pxBy[c] || null;
@@ -34609,7 +34676,7 @@ function brakeCardHtml(opts) {
     /* v1238：动作后四档合计——卖出所得在动作后是现金、不在档内，所以这一列占比加起来 <100%；
        说明行用它算「现金差额」，避免读成「占比算错了」。 */
     var mvAAll = (Number(pileA.base) || 0) + (Number(pileA.off) || 0) + (Number(pileA.bond) || 0) + (Number(pileA.hedge) || 0);
-    var sellRaw = [], buyRaw = [], devRows = '', overN = 0, notes = [], buyExcl = [];
+    var sellRaw = [], buyRaw = [], devInfo = [], overN = 0, notes = [], buyExcl = [];
     PILE.forEach(function (p) {
       var tgt = Number(tg[p.k]) || 0;
       var mv0 = Number(det.pileMv[p.k]) || 0;
@@ -34617,9 +34684,8 @@ function brakeCardHtml(opts) {
       var sh0 = mv0 / tot * 100, sh1 = mv1 / tot * 100, dev = sh1 - tgt;
       var on = Math.abs(dev) >= band;
       if (on) overN++;
-      devRows += '<tr><td>' + p.name + '</td><td>' + sh0.toFixed(1) + '%</td><td>' + sh1.toFixed(1) + '%</td><td>' + tgt + '%</td>'
-        + '<td class="' + (on ? (dev > 0 ? 's' : 'b') : '') + '">' + pp1(dev) + '</td>'
-        + '<td>' + money(mv1) + '</td><td>' + (on ? (dev > 0 ? '超配 → 卖出' : '低配 → 买入') : '带内不动') + '</td></tr>';
+      /* v1241：这里只存数，表格串等「执行后」落点算完再拼（执行后＝动作后再叠加档位级买卖） */
+      devInfo.push({ k: p.k, name: p.name, mv0: mv0, mv1: mv1, sh0: sh0, sh1: sh1, tgt: tgt, dev: dev, on: on });
       if (!on) return;
       var amt = Math.abs(dev) / 100 * tot;
       var cands = det.per.filter(function (x) { return x.pile === p.k && (mvA[x.code] || 0) > 0; });
@@ -34699,22 +34765,22 @@ function brakeCardHtml(opts) {
       var it = actInfo[c];
       var s = it.sellExec || 0;
       if (!(s >= 1)) return;
-      push('s', { code: c, name: it.name, pile: it.pile, amt: s, px: it.px > 0 ? it.px : null, imv: it.mv,
+      push('s', { code: c, name: it.name, pile: it.pile, amt: s, px: it.px > 0 ? it.px : null, imv: it.mv, src: 'act',
         reasons: ['标的级：' + it.tagsSell.join('、') + (it.full ? '（清仓）' : '（减仓）')] });
     });
     sellRaw.forEach(function (r) {
-      push('s', { code: r.code, name: r.name, pile: r.pile, amt: r.amt, px: r.px, imv: r.imv,
+      push('s', { code: r.code, name: r.name, pile: r.pile, amt: r.amt, px: r.px, imv: r.imv, src: 'reb',
         reasons: ['档位：' + r.pname + ' 超配 ' + pp1(r.dev) + (r.scaled ? '（只减到够付买入）' : ' · 档需减 ' + money(r.need)) + ' · 档内按动作后市值分摊'] });
     });
     actCodes.forEach(function (c) {
       var it = actInfo[c];
       var b = it.buyExec || 0;
       if (!(b >= 1)) return;
-      push('b', { code: c, name: it.name, pile: it.pile, amt: b, px: it.px > 0 ? it.px : null, imv: it.mv,
+      push('b', { code: c, name: it.name, pile: it.pile, amt: b, px: it.px > 0 ? it.px : null, imv: it.mv, src: 'act',
         reasons: ['标的级：' + it.tagsBuy.join('、')] });
     });
     buyRaw.forEach(function (r) {
-      push('b', { code: r.code, name: r.name, pile: r.pile, amt: r.amt, px: r.px, imv: r.imv,
+      push('b', { code: r.code, name: r.name, pile: r.pile, amt: r.amt, px: r.px, imv: r.imv, src: 'reb',
         reasons: ['档位：' + r.pname + ' 低配 ' + pp1(r.dev) + (r.scaled ? '（按可用资金收缩）' : ' · 档需补 ' + money(r.need)) + ' · ' + r.note] });
     });
     var wAfter = function (code, amt) {
@@ -34742,6 +34808,37 @@ function brakeCardHtml(opts) {
     var brows = rows.filter(function (r) { return r.dir === 'b'; });
     var S = sumOf(srows), B = sumOf(brows);
     var net = S - B;
+    /* ---- ⑥ 执行后落点（v1241）：「动作后」只做了标的级，「执行后」再把档位级（src='reb'）两段动作落进四档。
+       标的级动作已经在 pileA/mvA 里，所以这里只加档位级——否则标的级网格买入会被重复计入一次。
+       分母用「动作前四档内合计 − 净现金流出」：卖出款没全买回时四档内变小，占比仍应加总 100%。 ---- */
+    var pileF = { base: Number(pileA.base) || 0, off: Number(pileA.off) || 0, bond: Number(pileA.bond) || 0, hedge: Number(pileA.hedge) || 0 };
+    rows.forEach(function (r) {
+      if (r.src !== 'reb') return;
+      pileF[r.pile] = (Number(pileF[r.pile]) || 0) + (r.dir === 'b' ? r.amt : -r.amt);
+    });
+    var mvFAll = (Number(pileF.base) || 0) + (Number(pileF.off) || 0) + (Number(pileF.bond) || 0) + (Number(pileF.hedge) || 0);
+    var totF = tot - net;
+    var sigReady = !!_rowsIn;
+    var devRows = devInfo.map(function (d) {
+      var mf = Number(pileF[d.k]) || 0;
+      var shF = totF > 0 ? mf / totF * 100 : 0;
+      var devF = shF - d.tgt;
+      var onF = Math.abs(devF) >= band;
+      return '<tr><td>' + d.name + '</td><td>' + d.sh0.toFixed(1) + '%</td><td>' + d.sh1.toFixed(1) + '%</td>'
+        + '<td' + (onF ? ' class="' + (devF > 0 ? 's' : 'b') + '"' : '') + '>' + (sigReady ? shF.toFixed(1) + '%' : '—') + '</td>'
+        + '<td>' + d.tgt + '%</td>'
+        /* fw2_v1241_dev_pair：偏离列原来只给「动作后」一个数，右边却是「执行后」占比，40.0% 对目标 40% 旁边写
+           −29.5pp 会读成两套读数打架。改为「动作后偏离 → 执行后偏离」两个数：左值灰字是判该档要不要动的依据，
+           右值按执行后偏离着色（与四桶卡 bkt-x、复制文本同一组数）。 */
+        + '<td' + (onF ? ' class="' + (devF > 0 ? 's' : 'b') + '"' : '') + '><span class="rk-dev0">' + pp1(d.dev) + '</span> → '
+        + (sigReady ? pp1(devF) : '—') + '</td>'
+        + '<td>' + money(d.mv1) + '</td><td>' + (d.on ? (d.dev > 0 ? '超配 → 卖出' : '低配 → 买入') : '带内不动') + '</td></tr>';
+    }).join('');
+    LAST_MERGE = {
+      ready: sigReady, tot: tot, totF: totF, net: net, band: band, tg: tg,
+      pileNow: det.pileMv, pileA: pileA, pileF: pileF, mvAAll: mvAAll, mvFAll: mvFAll,
+      sell: S, buy: B, nSell: srows.length, nBuy: brows.length
+    };
     var body = '';
     if (srows.length) body += '<tr class="grp"><td colspan="7">卖出 · ' + srows.length + ' 笔（先执行：标的级止损/止盈 → 四档超配减仓）</td></tr>' + srows.map(rowHtml).join('');
     if (brows.length) body += '<tr class="grp"><td colspan="7">买入 · ' + brows.length + ' 笔（卖出款到账后执行）</td></tr>' + brows.map(rowHtml).join('');
@@ -34768,7 +34865,11 @@ function brakeCardHtml(opts) {
       '数据截至 ' + ((state._pfAt || '').slice(0, 10) || '—') + ' · 四档内合计 ' + money(tot) + ' · 偏离带 ±' + band + 'pp（按标的级动作后市值重算）'];
     PILE.forEach(function (p) {
       var t0 = Number(tg[p.k]) || 0, m0 = Number(det.pileMv[p.k]) || 0, m1 = Number(pileA[p.k]) || 0;
-      txt.push('· ' + p.name + ' 动作前 ' + (m0 / tot * 100).toFixed(1) + '% → 动作后 ' + (m1 / tot * 100).toFixed(1) + '% / 目标 ' + t0 + '% / ' + pp1(m1 / tot * 100 - t0));
+      var mf = Number(pileF[p.k]) || 0;
+      txt.push('· ' + p.name + ' 动作前 ' + (m0 / tot * 100).toFixed(1) + '% → 动作后 ' + (m1 / tot * 100).toFixed(1) + '%'
+        + (totF > 0 ? ' → 执行后 ' + (mf / totF * 100).toFixed(1) + '%' : '')
+        + ' / 目标 ' + t0 + '% / 偏离 ' + pp1((m1 / tot * 100) - t0)
+        + (totF > 0 ? ' → ' + pp1((mf / totF * 100) - t0) : ''));
     });
     if (srows.length) { txt.push('【卖出】'); srows.forEach(function (r) { txt.push('  ' + r.code + ' ' + r.name + ' ' + money(r.amt) + (r.px > 0 ? ' ≈' + Math.round(r.amt / r.px) + '份' : '') + '｜' + r.reasons.join('；')); }); }
     if (brows.length) { txt.push('【买入】'); brows.forEach(function (r) { txt.push('  ' + r.code + ' ' + r.name + ' ' + money(r.amt) + (r.px > 0 ? ' ≈' + Math.round(r.amt / r.px) + '份' : '') + '｜' + r.reasons.join('；')); }); }
@@ -34793,9 +34894,10 @@ function brakeCardHtml(opts) {
       + '<div class="rk-wrap"><table class="rk-tbl rk-merge"><colgroup><col><col><col><col><col><col><col></colgroup>'
       + '<thead><tr><th>方向</th><th>档位</th><th>基金</th><th>金额</th><th>参考净值</th><th>≈份额</th><th>依据与理由</th></tr></thead>'
       + '<tbody>' + body + '</tbody></table></div>'
-      + '<details style="margin-top:6px"><summary style="cursor:pointer;font-size:11px;color:var(--slate-500,#64748B)">展开：四档偏离明细（动作前占比 / 动作后占比 / 目标 / 偏离 / 市值 / 动作）</summary>'
-      + '<div class="rk-wrap"><table class="rk-tbl rk-sub"><thead><tr><th>四档</th><th>动作前</th><th>动作后</th><th>目标</th><th>偏离</th><th>市值</th><th>动作</th></tr></thead><tbody>' + devRows + '</tbody></table></div>'
-      + '<p class="bk-note" style="margin:6px 0 0">「动作后」四档合计 <b>' + money(mvAAll) + '</b>＝四档内的 <b>' + (tot > 0 ? (mvAAll / tot * 100).toFixed(1) : '0.0') + '%</b>，与动作前 ' + money(tot) + ' 的差额 <b>' + money(Math.abs(tot - mvAAll)) + '</b> 是这一步还没落地的钱（卖出所得现金待回补，或网格买入已先计入而款/份额还没动），所以这一列加起来不等于 100%；把上表两段动作都做完后回到 ' + money(tot - net) + '＝100%。偏离列按同一分母（动作前合计）算，不要拿「动作后」列横比。</p>'
+      + '<details style="margin-top:6px"><summary style="cursor:pointer;font-size:11px;color:var(--slate-500,#64748B)">展开：四档偏离明细（动作前 / 动作后 / 执行后 占比 · 目标 · 偏离＝动作后→执行后 · 市值 · 动作）</summary>'
+      + '<div class="rk-wrap"><table class="rk-tbl rk-sub"><thead><tr><th>四档</th><th>动作前</th><th>动作后</th><th>执行后</th><th>目标</th><th title="左＝动作后偏离（这一档要不要动的依据）· 右＝执行后偏离（清单全部做完的落点，与四桶卡同源）">偏离</th><th>市值</th><th>动作</th></tr></thead><tbody>' + devRows + '</tbody></table></div>'
+      + '<p class="bk-note" style="margin:6px 0 0">「动作后」四档合计 <b>' + money(mvAAll) + '</b>＝四档内的 <b>' + (tot > 0 ? (mvAAll / tot * 100).toFixed(1) : '0.0') + '%</b>，与动作前 ' + money(tot) + ' 的差额 <b>' + money(Math.abs(tot - mvAAll)) + '</b> 是这一步还没落地的钱（卖出所得现金待回补，或网格买入已先计入而款/份额还没动），所以这一列加起来不等于 100%；把上表两段动作都做完后回到 ' + money(tot - net) + '＝100%。「偏离」列给两个数（<b>动作后 → 执行后</b>）：左边灰字是判这一档要不要动的依据（分母＝动作前合计），右边是全部做完的落点（分母＝执行后合计，与四桶卡「执行后」、复制清单同一组数）；两个分母不同，别拿左边的数去比「执行后」那一列。'
+      + '<br><b>「执行后」</b>＝上表买卖全部做完的落点（动作后市值再叠加档位级买卖），合计 ' + money(mvFAll) + '、分母 ' + money(totF) + '，所以这一列加起来就是 100%；「策略执行 · 四桶目标 vs 实际」卡里的「执行后」是同一组数（同一函数算出），两处不会再打架。</p>'
       + '</details>'
       + '<div style="margin-top:7px"><button type="button" class="th-toggle" onclick="window.rebalOrderCopy(this)">复制清单</button>'
       + ' <button type="button" class="th-toggle" data-kind="buy" onclick="window.rebalOrderCopy(this)">复制买入清单</button></div>'
@@ -34810,7 +34912,8 @@ function brakeCardHtml(opts) {
       + (ratioNote ? '<b>' + esc(ratioNote) + '。</b>' : '')
       + (outsideCodes.length ? '计划外持仓 <b>' + outsideCodes.length + ' 只（' + outsideCodes.join(' / ') + '）</b>未登记在四档标的里，不参与本次调仓；要纳入先在投资纲领改「杠铃四档标的」。' : '')
       + '<br><b>卖出侧必须你在天天基金 App 手动赎回</b>（预填入口只支持申购）；赎回款到账后再买，否则占用额外现金。'
-      + '<b>预填脚本快照已作废：</b>口径改为「结合标的级动作后重算」，金额与 edit_work/_trade_entry_v2_t10.py 里 5 笔 ¥3,773 的授权快照不再一致，<b>要预填须重新授权锁新金额</b>（脚本常量不得自行改去追新值）。'
+      + '<b>预填脚本已按本单重新授权（2026-12-25 授权 D）：</b>edit_work/_trade_entry_v2_t10.py 的 PLAN 已同步为买入侧 5 笔 ¥5,319（000307 500 / 020712 100 / 016452 100 / 023917 2,281 / 012761 2,338），卖出侧 4 笔只打印、由你手动赎回。'
+      + '金额仍是快照：持仓刷新、净值日更新或纲领阈值一改，本单就作废，须重新授权，脚本常量不得自行改去追新值。'
       + ' 本卡只出清单：不下单、不写执行状态、不改持仓与台账；T10 于 2026-12-24 已升实盘生效（v1232）。</p>'
       + '</div>';
   }
@@ -34998,11 +35101,13 @@ function brakeCardHtml(opts) {
      v1237 的 rebalOrderHtml()（纯四档独立清单）保留在下方但不再渲染——留着只为对照旧口径，改口径时不要回退到它。
      rows ＝ 信号页「行动档」逐条原始行；不传则退化为纯四档口径（无标的级动作段）。 */
   window.rebalOrderCardHtml = function (rows) {
-    var out = { html: '', sell: [], buy: [] };
+    var out = { html: '', sell: [], buy: [], info: null };
     var h = '';
     try { h = mergedOrderHtml(rows) || ''; } catch (e) { console.error('ORDER_HTML_ERR', e && e.message); return out; }
     out.html = h;
     if (h) { out.sell = REBAL_SELL_CODES.slice(); out.buy = REBAL_BUY_CODES.slice(); }
+    /* v1241：把「执行后」落点一并交回（四桶卡用），避免另起一套算法 */
+    out.info = LAST_MERGE;
     return out;
   };
   /* fw2_v1233_t10_order：复制调仓单纯文本。clipboard 需安全上下文（https / localhost），
