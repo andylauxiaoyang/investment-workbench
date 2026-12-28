@@ -1,3 +1,9 @@
+## 2026-12-28 · v1259 单只刹车全表重标定（8 行不变、2 行变深，已发布 · 徽标 v1259）
+
+- **改了什么**：只改 `edit_work/index.html` 的 `BRAKE_T` 两行——`012920` 42.37→44.67（12.7→13.4 / 25.4→26.8）、`000307` 33.07→39.39（9.9→11.8 / 19.8→23.6），表头注释加 tag `fw2_v1259_brake_recal`，徽标 v1259。数据文件、取数链、回测判定逻辑、T10 四档、清单金额未动。
+- **未验证的假设**：①黄金 39.39% 的 mdd 是否「该这么宽」没有独立第三方对拍（只有 518880 自身累计净值一条序列支撑）；②`012920` 标定序列仅 4.8 年，所谓「10 年 mdd」实际是「全史 mdd」，未与标普500 代理口径对比；③其余 8 行虽重算一致，但它们的代理映射（012761 用 000015 而非 000922）沿用旧 MAP，未复核是否为最优代理。
+- **下一步 + 别碰**：复检 `py D:\Temp\probe1228\_brake_recalc_all.py`（10 行齐全、差列仅 2 行非 0）与线上 `?view=strategy&t=v1259live1`。**别碰**：`BRAKE_T` 是唯一数字源（回测引擎复用）；`calc_brake_table.py` 的 ×0.5/×1.0 与页面 ×0.3/×0.6 是两套系数；活期宝/国债的 `stop/half` 不要填值。
+
 ## 2026-12-28 · v1258 纳指 100 口径纠错（方案 A）+ 阈值随口径重算（已发布 · 徽标 v1258）
 
 - **改了什么**：`edit_work/gen_index_long.py`（IDX 加 IXIC 行 + `secid` 为空跳过主源的守卫，tag `fw2_v1258_ndx_split_A`）；`edit_work/data/index-long.json`（旧 NDX 改名 IXIC 保留 20 年 + 新增真 NDX 3,233 行）；`edit_work/data/pe-hist.json`（NDX 价格分位重算 + N225 补到 12-28）；`edit_work/index.html`（`BRAKE_T` 016452 → mdd 35.56 / stop 10.7 / half 21.3；DMCONFIG 文案 9 只 → 10 只；徽标 v1258）；`edit_work/_gen_data_mgmt.py`（文案同步）。一次性脚本 `_patch_ndx_split_v1258.py` / `_patch_pehist_ndx_v1258.py`（含断言、非幂等、别重跑）。
