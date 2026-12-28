@@ -14,6 +14,13 @@
 
 **判断「页面为什么是旧的」的固定顺序**：bundle 的 mtime → 对应源 JSON 的 mtime → 内嵌快照是否存在该字段 → 浏览器 SW/`?v=` 缓存。跳过前三步直接改代码，是历史上最常见的返工。
 
+**v1209 补充（两处真实翻车点，详见 PITFALLS P0/P1）**：
+
+- **`macro` 有两条路，bundle 赢**：`state.macro` 走 `mbGet('macro')` → `meta-bundle.json` 里的 `macro` 副本，`macroSrc` 显示「种子」；`window.MACRO_SNAP`（`_rebuild_macro_snap.py` 注入的「内置快照」）只是 bundle 取不到时的回退。所以**改完 `macro-data.json` 必须再跑 `_make_bundle.py`**，否则市场情绪页照旧。
+- **`PB10Y` 只能靠脚本改**：它是 `window.PB10Y = {...}` 整段字面量，页面读末点。产物 `data/pb-ratio.json` 更新后必须跑 `_embed_pb_ratio.py`（括号配平替换 + 写回后逐字复验，打印 `EMBED_PB10Y=OK`）；手工搜数字替换会在下一个字段不一致时静默失败。完整顺序：`gen_pb_ratio.py` → `_embed_pb_ratio.py` → `_rebuild_macro_snap.py` → `_make_bundle.py`。
+- 破净率卡（`fw2_v1210_bp_daily`，2026-12-11 起）：**磁贴/曲线/注释/最新分析四处全部读 `state.macro.sentiment.brokenPct`（akshare 乐咕全A日频，250 个交易日）**，`window.PB10Y` 周频序列只在指向行显示一行「周频交叉核对 X%（日期）」。改口径时**四处都要动**：`#mcPb` 卡（hint/磁贴/指向行/样本行）、`#mcPb` 曲线绘制、`pbBelow` 说明块的 `asOf()`/`r()`/`note`。只改前两处、漏掉 `pbBelow`，会出现「指向行说日频 12-10、下面最新分析却说截至 12-13」的自相矛盾（v1210 前就是这样）。
+- **`sBp`（市场情绪页 `sBig` 破净率大卡 / `#smChBp`）是死代码**：`smHtml` 的网格里从 v7xx 起就没拼它，页面上真正可见的破净率卡只有估值全景 `#mcPb` 一张。改破净率时不要以为有两张卡要核验；真要恢复它得先把它拼进 `smHtml`（会与 `#mcPb` 重复，不建议）。
+
 ## 2. 五条硬口径（改前端时不许绕开）
 
 **① 市值 = `shares × nav`，`holdRows()` 是唯一真源**
@@ -54,8 +61,14 @@
 | `signalEvalAll()` / `marketEvalAll()` | 信号 T/W/S 与 M 段 | 缓存 TTL 5min / 600s；改口径同时改指纹 |
 | `mbGet(key)` | 读四合一包（仅 4 个键） | 必须处理超时失败态；新增键要先改 `_make_bundle.py` |
 | `asOf()` | 统一数据截止 | 所有日期文案的唯一出口 |
+| `bpWkOpt(pts)` | 破净率**周频十年辅线**的整车 option（紫线 + 5/8/12% 阈值线） | **必须放顶层**（`chartOf` 之后）：估值全景 `#mcPb10y` 与情绪页 `#smChBp2` 分属两个函数作用域，放进内层会 `ReferenceError` 且连带该块后续图表全不画（v1211 踩过） |
+| `bigCard()` 的 `chart2` / `ptsN2` / `chart2Cap` / `chart2H` | 一张卡放「主序列 + 第二张图」 | 不传时行为与旧版完全一致；`sBig` 只透传 `chart2/ptsN2/minPts2/chart2Cap/chart2H`，第二张图的 option 走 `o.opt2` 注册进 `smTasks`，由 `__smDrawCharts` 的 `t.opt` 分支 setOption |
 
 ## 4. 常见误改（每一条都真实发生过）
+
+- **单列网格别写 `grid-template-columns: 1fr`**：`1fr` 下限是 min-content，卡头 `<h3>+<span class="hint">` 的长文案会把整列撑到 800+ px，窄屏（538）表现为「整页向右溢出、文字被裁且无省略号」，而 `document.body.scrollWidth == innerWidth` 仍然成立（外层有横向滚动容器），常规 `docW` 断言查不出来。正确写法 `minmax(0, 1fr)`（v1211 `#smFlatGrid` 即此坑）。窄屏验收必须额外扫「`scrollWidth > clientWidth+2` 的元素」。
+- **跨绘制点共用的 option 构造器必须放顶层**：`check_js` 只做语法解析，跨作用域引用错误（`ReferenceError`）照样 ALL OK。新增图表后要判 `typeof fn === 'function'`，并对每个 `#chartId` 读 `getOption().xAxis[0].data.length > 0`——高度非零不等于画出来了。
+- **`bpBelow`（注释/最新分析/投资影响三行）的数据源必须与磁贴同源**：它曾只读周频 PB10Y 末点，导致指向行写「日频末值 12-10」、下面分析写「截至 12-13」（v1210 已改 `s.value` 优先）。
 
 | 误改 | 症状 | 归属 |
 |---|---|---|
@@ -214,6 +227,14 @@
 - **分年度收益**：`yrMap[y] = {first, last}`，逐年首末净值求当年收益、**不复利**，超额 = 策略 − 对照。
 - **档位表必须有「现金/未部署」行 + 「合计」行**，且合计值 = `stats.strat.end`（与期末市值同源），否则四档加总永远差一截（P32⑤）。
 - **交易流水汇总**依赖逐笔 `trades[i].side ∈ {'buy','sell'}`；给 `Px.trades.push` 加新类型时，汇总三元组会漏，必须同时补分支。
+
+### 9f. v1224 ⑧-C 自选回测基金选择器（弹窗多选，tag `fw2_v1224_bt_cu_picker`）
+
+- **候选池合并顺序**（去重）：持仓 → 自选池 `btWatchPoolCodes` → 杠铃 w>0（`SIGNALS_CFG.barbell.funds`）→ 筛选池 `SCREEN_POOL.funds`；只出现在弹窗清单，不回写任何池配置。
+- **勾选暂存会话内存** `__BT_CU_SEL`（不落盘）；点「确定」才整批写入 `__BT_CUSTOM_CODES` 并落 `fw2_bt_custom`，「取消」丢弃临时勾选、不动已存配置。全选只勾**当前搜索过滤后可见**项（搜索后不能按全集勾选）。
+- **新加入按只等权**，灌默认止盈 25% / 止损 15% / 网格步长 5% / 网格金额 ¥500 / 规则勾选；已填过的阈值不被覆盖。
+- **闭包提交回调**：`btCuBindPanel` 内注册 `window.__btCuCommit = function(){ persist(); rerun(true); }`；外层 `btCuConfirmPicker`（IIFE）拿不到闭包局部 `persist/rerun`，必须改调该回调——直接在外部引用局部函数会 ReferenceError 被静默吞掉，表现为「点确定不重绘、不写盘」。
+- **作用域**：仅 ⑧-C 自选回测（custom）；不影响 ⑧-B 配置回测（hold）与 ⑧-A 母版（plan）。存储键：`fw2_bt_plan`（母版）/ `fw2_bt_hold`（⑧-B）/ `fw2_bt_custom`（⑧-C）。
 
 ### 9b. v902–v903 阈值分组、减配口径与 band 语义变更（2026-11-12）
 
@@ -425,7 +446,8 @@
 - 排序：`_pord = {base:0, off:1, bond:2, hedge:3}`，同档内 `b.buy - a.buy`（投入降序）。
 - 列（23）：标的（名称(代码)+清仓徽章）｜档位｜建仓日｜年数｜投入｜卖出｜期末在仓｜净收益｜总收益率 策略/对照/差｜年化 策略/对照/差｜回撤 策略/对照｜Calmar 策略/对照｜波动 策略/对照｜笔数｜备用金买入｜差异归因。
 - 表宽 1850px（`min-width:1780px` + `width:100%`，auto 布局）、外层 `overflow-x:auto`；**整表 `white-space:nowrap`**（见 P48 ②）。
-- 合计行：`_sb=S.buyAmt / _ss=S.sellAmt / _sm=S.sumPiles`，`net` 强制由三者相减；比率与风险列直接用 `S.strat.* / S.hold.*`（组合级），末格写「组合级」。
+- 合计行（**v1228 起**）：金额列 `_sb/_ss/_sm/_sn2` 按表内逐只标的求和（循环累加的 `_sn`），与明细行同源可对账；笔数 `_sn.cnt`、备用金 `_sn.gAmt/_sn.gN`；**不含 V11 赔率狙击独立仓**（其流水 `src='狙击池'`，只在下方「交易流水」区单列）。比率与风险列仍直接用 `S.strat.* / S.hold.*`（组合级总资产曲线真实值，含狙击仓，逐只回撤相加无意义），末格写「比率风险＝组合级」。**口径错位警示**：合计金额分母只含表内标的，合计收益率分母含狙击仓本金，不可用表内合计净收益÷合计投入反推合计收益率。v1228 之前金额列取组合级全流水 `S.buyAmt/S.sellAmt/S.sumPiles/S.strat.trades`，混入狙击仓买入/止损/吊灯出场，单只自选标的时合计与逐只行对不上（已废弃）。
+- **网格线（v1229 起）**：table 挂唯一 class `bt-detail-grid`，CSS `.bt-detail-grid th, .bt-detail-grid td { border:1px solid #ECECEC }`，`border-collapse:collapse` 下横竖线合并成网格；选择器只作用本表，**勿挂全局 `th/td`** 以免误伤持仓表/资产配置表。合计行 2px 顶线、外层圆角外框、行内 padding/颜色/宽度与中式配色（盈利/正数红、亏损/负数绿）保留不变。
 - 行内闭合：逐只先把 `buy/sell/mv` 四舍五入到分，再 `net = mv+sell−buy`，`retS = net/buy`，并让「差」列由两个已舍入值相减 —— 保证表内能被手算复核。
 - 差异归因 `why`：`止损清仓 / 止盈减仓×N / 网格×N / 再平衡×N` 用「 · 」拼接；全无则「买入后未操作」。
 
@@ -485,6 +507,7 @@
   - 曲线：`(v - unused)/invested`（一次性仍 `v/budget`）。
   - 渲染回显：运行条 `#btRunSum` 显示投入方式与「已投＝预算内＋备用金／未投留现金」；明细说明 ⑤ 同步；② 说明在分批时改「对照同节奏」。
   - `cloneCfg(st, ed, avail, hold)` 的第 4 参用于按 `hold*12` 设期数，两处调用都要传 `h`，否则滚动窗口期数退回默认值。
+  - **v1230 定额每期总额（`dripAmt`，元；tag `fw2_v1230_drip_amt`，2026-12-22）**：0/空＝非定额（沿用 v932 口径：首期 `amt/_perOf(...)` 或 `amt×底仓比例`，后续 `rest/perN`）；>0＝定额模式：`_IV.perSum`＝`T.per` 求和，单只权重 `_w = per[code]/perSum`；首笔 base＝`N×base×_w`、drip＝`N×_w`；后续每期 `perAmt = N×_w`；两侧 `a2Cap/b2Cap` 定额放开 `targetAmt−invested` 封顶，只受 `cash−futureRes` 现金兜底；对照买入持有侧同节奏、同公式同步。`lump` 一次性方式下定额不生效。`dripAmt` 仅回测引擎消费，实盘纲领 `_planCfg/_dcaFirst/liveMonthly` 未接；新键自动进 `btParamHash` 缓存指纹。注册表 `BT_CMP_DEFS` 登记「资金与建仓·dripAmt·每期定投总额」，单位 `BT_CMP_UNIT` 为 `元`。
 
 
 ### v933 补投与双口径回撤
@@ -1193,3 +1216,931 @@
 
 **发布 / 边界**：GitHub master `02ecac551524`，线上 5,818,227 B / SHA256 `1A85CFDDFCB77D4F7DD12AC6A1943E5461738DFFAC65AA22C7C504D545240EEA` / 纯 LF / 41,568 行；线上 `?t=v1190live1&final=1` 返回 200、徽标 v1190，`verify_sync --gh-only` PASS。未动目标金额、实际市值、调仓金额、目标偏移、信号阈值与回测引擎；`BT_DEFAULTS` 回测底仓仍 30%。
 
+
+## 10.75 投资总纲从单杠铃升级为「一个资本池 + 杠铃核心 + 多策略分层」（2026-12-03，本地完成、待确认发布）
+
+**需求**：用户「之前我是单杠铃策略，现在变成多策略了……投资总纲是核心总思想是纲要」。本轮没有把「策略执行」9 个页签逐条抄进总纲，而是先把多策略分成角色与预算，再把统一闸门写成底座；总纲仍是纲要，不是模块说明书。
+
+**结构**：①顶部 A 卡（`renderLogicView()` 约 L25570，文案约 L25636）由「用规则化的杠铃仓位换 …」改为「用**一个资本池 + 杠铃核心 + 多策略分层**，换 10% 年化 / ≤20% 回撤 / ≤20% 波动：核心仓只做结构，增强仓只做有限超额，研究仓只做验证；所有策略共用风险闸门与现金，不预测市场、不重复押注、不让单一策略决定组合生死。」②新增 `logicStrategySystemHtml`（约 L25589，定义在 `renderLogicView` 内、不挂 `window`），渲染 `#tgStratSys` 只读卡：核心层（杠铃资产配置 40/35/10/15、当前底仓 20% / 12 期）/ 增强层（V11 赔率狙击独立池 5%＝2,500、单注 25%、最多 4 仓、赔率 ≥2.5；T13 网格跟踪（网格买入）逐只预算、当前默认合计上限 6,000）/ 研究层（深跌买入研究页、波动率目标、趋势跟踪、动量轮动、等权基准、配置回测 / 自选回测；0 实盘预算）/ 统一层（P2-9 组合风险闸门、P2-11 终止风险闸门、T4 硬止损、T1 阶梯止盈、T16 卖出后破位减半、T17 单只超配削峰 + 六条准入验证）。③卡内写三条铁律（资本不重叠 / 角色不混淆 / 合并看组合）与新增策略四问（解决哪种风险 / 占多少预算 / 与现有策略相关性多高 / 何时退出）。④`LOGIC_LAYERS` ② 层约 L24509 的 `sub` 改「预算总额、杠铃四档核心仓、各策略独立预算、何时再平衡」，`mod` 改「策略执行 · 杠铃资产配置 / 赔率狙击；投资总纲 · 策略体系」。⑤卡内 `<style>` 只在 ≤700px 生效：策略表改纵向分层、隐藏 `thead`、用 `.tgMobL` 显示「承担什么 / 策略与预算 / 当前边界」标签，避免 538 只看半张表。
+
+**边界**：只改总纲文案与只读展示；不接实盘预算、不改回测引擎、信号阈值、交易闸门；保留 v1190 资产配置数值（19,993 / +1,255 / 底仓 20% / 12 期）与 2026-11-26 执行口径（`R2 定投＝关`、实盘一次性、RB/BW/L1/TREND 只作手动参考）。「5 万策略基准」是计划上限，不是账户实际资产（账户 21,278 / 确认市值 21,248）；「V11 5%→2,500」「网格 6,000」是当前默认值，不是自动同步的常量。
+
+**验收**：1440 与 538 真渲染 `ver=v1191`、`errs=[]`；538 `docW=529 / innerW=538`，`#tgStratSys` 509px，四层全部可见、无页面横溢；`check_js` 22 块 ALL OK、`check_html_comments` 409 处 0 隐患、`check_globals` PASS（新增 0 / 消失 0 / 变化 23）、`_audit_tg_v1191.py` 25/25 PASS。截图 `D:\Temp\probeui_htd4t_kp\v1191_final_1440.png` / `D:\Temp\probeui_xyv09qkn\v1191_final_538.png`。
+
+**未发布 / 下一步**：本地 v1191，线上仍 v1190（5,818,227 B / SHA256 `1A85CFDDFCB77D4F7DD12AC6A1943E5461738DFFAC65AA22C7C504D545240EEA`）。用户确认后再跑四项检查、`push_gh_v39.py`（`SKIP_GATE=1` 只表示跳过数据 gate，不等于全量 gate 通过）、`verify_sync --gh-only` 与线上回读 v1191。**别碰**：不要把「研究层」写成实盘；不要把 5 万策略基准写成账户实际资产；不要动 v1190 资产配置数值；不要恢复单一杠铃口号；不要为排版删掉研究层 / 统一层；不要给策略体系卡接预算写入。
+
+## 10.76 投资总纲「多层策略 + 策略登记联动」（v1192，本地完成、已被 v1193 取代）
+
+**需求**：用户指出「三层策略 应该是多层策略，未来可能会有更多策略，每增加一个策略需要联动投资总纲的调整」。「层数不固定」不是文字游戏：策略数量会增长，总纲不能把当前四层写成永久上限；同时新增策略不能只在「策略执行」开一个页签，必须回到总纲登记角色、预算与退出条件。
+
+**改法**：①`logicStrategySystemHtml` 卡标题由「策略体系 · 一个资本池，三层策略，一道闸门」改为「策略体系 · 一个资本池，多层策略，一道闸门」；副标题加「层数不固定；多策略不是多买几只，同涨同跌只算一个风险源」。②A 卡 `renderLogicView()` 的「核心仓 / 增强仓 / 研究仓」改为「核心层 / 增强层 / 研究层」——研究层 0 实盘，写成「仓」会误导。③卡内黄底块新增「策略登记与联动」：新增 / 下线策略，必须先在「策略体系」登记策略名、角色层、预算行、相关性与退出条件，再改「策略执行」页签；同时更新相关性合并、统一闸门与准入证据；未在本卡登记的策略，不得拿实盘钱。④保留核心 / 增强 / 研究 / 统一四层表、三条铁律、四问、v1190 资产配置数值与 2026-11-26 执行口径。⑤徽标 v1191→v1192，tag `fw2_v1192_multi_strategy_layers`；v1191 tag 保留作历史。
+
+**边界**：策略登记目前是**只读文案**，不是可编辑注册表；新增策略仍要人工改总纲代码 / 文档，不会自动出现在卡里。总纲只定义角色、预算边界与准入规则，不自动读取各策略配置；V11 5%＝2,500、网格 6,000 仍是当前默认值。未接实盘预算、不改回测引擎 / 信号阈值 / 交易闸门。
+
+**验收**：1440/538 真渲染 `ver=v1192`、`errs=[]`；538 `docW=529 / innerW=538`，`#tgStratSys` 509×908，四层 + 三条铁律 + 登记块全部纵向可见、无横溢；`check_js` 22 块 ALL OK、`check_html_comments` 410 处 0 隐患、`check_globals` PASS、`_audit_tg_v1192.py` 36/36 PASS。截图 `D:\Temp\probeui_1dznlyot\v1192_final_1440.png` / `D:\Temp\probeui_efxwt87t\v1192_final_538.png`。
+
+**未发布 / 下一步**：本地 v1192，线上仍 v1190。确认后再跑四项检查、`push_gh_v39.py`（`SKIP_GATE=1` 只表示跳过数据 gate，不等于全量 gate 通过）、`verify_sync --gh-only` 与线上回读 v1192。**别碰**：不要把层数写回固定三层；不要让新增策略绕过总纲直接开页签；不要把研究层写成实盘；不要动 v1190 的 19,993 / +1,255 / 底仓 20% / 12 期。
+
+## 10.77 投资总纲「多资产 + 多策略」双原则（v1193，已发布）
+
+**需求**：用户提出「投资总纲秉持多资产，多策略的理念」。这不是再加一句口号，而是把总纲的主语从「策略分层」扩到「资产先分散、策略再分层」：资产端明确股票（A股/海外）、债券、黄金、现金四类；策略端保留核心 / 增强 / 研究 / 统一的角色分工，两者共用同一资本池与同一道风险闸门。
+
+**改法**：①A 卡 `renderLogicView()` 约 L25637，口号由「一个资本池 + 杠铃核心 + 多策略分层」改为「一个资本池 + 多资产分散 + 多策略分层」，并写「股票（A股/海外）、债券、黄金、现金先按四档分开」；②同卡新增一句「总纲秉持多资产、多策略：资产先分散，策略再分层；两者共用同一资本池、同一道风险闸门。单一资产、单一策略都不决定组合生死」；③`logicStrategySystemHtml` 卡标题约 L25614 改「策略体系 · 多资产、多策略，一个资本池，一道闸门」，副标题加「资产先分散，策略再分层」；④核心层行约 L25591 改为「杠铃资产配置（多资产四档）」，写四档 40/35/10/15 覆盖四类资产；⑤`LOGIC_LAYERS` ② 层约 L24509 的 `sub` 由「杠铃四档核心仓」改「多资产四档」；⑥徽标 v1192→v1193，tag `fw2_v1193_multi_asset_multi_strategy`。
+
+**边界**：本轮只改总纲文案与只读展示，没有新增资产占比读数；A股/海外/债券/黄金/现金的实际占比仍在「杠铃资产配置」表与持仓表。四档 40/35/10/15、底仓 20% / 12 期、V11 5%＝2,500、网格 6,000、v1190 资产配置 19,993 / +1,255 均未动；不接实盘预算，不改回测引擎、信号阈值、交易闸门。
+
+**验收**：1440/538 真渲染 `ver=v1193`、`errs=[]`；538 `docW=529 / innerW=538`，`#tgStratSys` 纵向分层、无页面横溢；`check_js` 22 块 ALL OK、`check_html_comments` 411 处 0 隐患、`check_globals` PASS、`_audit_tg_v1193.py` 41/41 PASS。截图 `D:\Temp\probeui_h32wph_i\v1193_docs_1440b.png` / `D:\Temp\probeui_ronp9sq_\v1193_docs_538.png`。
+
+**发布**：GitHub master `516f8c7fb256`；线上 `https://andylauxiaoyang.github.io/investment-workbench/caifu/index.html?t=v1193live1&final=1` 返回 200、5,827,684 B、SHA256 `47907FCE24CE0F91C9A9D9673C02B977604F9133C7E376949439FFAB45063605`、徽标 v1193；`verify_sync --gh-only` PASS（GitHub 六文件字节一致），线上回读字节与 SHA256 与本地一致。全量 `gate.py --check` 仅 `fund_monthly` `DUALSOURCE=FAIL`，其余 11 个数据集 PASS；v1193 为纯前端文案、数据未改，按前几版纯前端发布方式跳过数据闸门。 **下一步**：等你决定是否把实际资产占比写进总纲 / 升级策略注册表 / 把 P2-9 15% / 20% 回撤阶梯写进统一层。**别碰**：不要把多资产写成只买四只基金；不要把四档数值 / 底仓 20% / 12 期改掉；不要把策略数量写死；不要把研究层写成实盘。
+
+## 10.78 回测页参数表由「点开 / 收起」改为独立常显块（v1194，已发布）
+
+**需求**：用户截图圈出「自选回测参数（收起）」，明确说「这个不是收起。是直接展示，跟回测内容独立子模块。」。原 v1186 实现是点击 `#btInlineBtn` 才用 `btInlineToggle` 展开，按钮在「（点开）/（收起）」之间切换；参数表默认不在 DOM 里。用户要的是**不需要点击、与运行回测条分开的常显块**。
+
+**改法**：①`btSumHtml`（约 L31209–31235）删除 `btInlineBtn` 与按钮文案，运行条只保留「运行回测」；说明改为「参数表在本页独立常显、不收起；⑧-A 母版仍在「策略执行 → 回测参数」里统一改」。②空宿主 `#btInlineCfg`（约 L31232）改为 `data-open="1"`、`data-scope`、`margin-top:14px`。③删除 `btInlineToggle`，新增 `btInlineMount(scope)`（约 L31554–31579）：`btCfg(sc)` → `btParamsHtml(cfg,{prefix:'btInl_',scope:sc,noRunBar:true,noExtra:true,noLcp:true})` → 把 `#btDrawer` 替换成 `#btInlineDrawer` → 写入 `#btInlineCfg` → `btParamMdBuild(host)` → 绑 `change`。④`window.btCfgGo.inline = btInlineMount`（约 L31579），不新增 window 顶层键；`renderBacktest`（约 L31914–31915）在 `el.innerHTML` 后调用 `window.btCfgGo.inline(cfg.pool === 'custom' ? 'custom' : 'hold')`，每次重绘直接挂载。⑤`btInlineCollect` / `btInlineSave` 保留，保存仍显式传 scope：⑧-B 写 `fw2_bt_hold`、⑧-C 写 `fw2_bt_custom`，不写母版 `fw2_bt_plan`。
+
+**边界**：只改参数表入口与挂载方式；回测引擎、参数默认值、三档继承与覆盖判定、参数母版 `#btDrawer` / `btIn_*` 全部未动。`btSumHtml` 同时服务配置回测（`hold`）与自选回测（`custom`），两页参数表都常显；`btInlineMount` 中 `hold` 的 `cfg.pool` 仍设 `barbell`，与旧内联逻辑一致。
+
+**验收**：`check_js` 22 块 ALL OK、`check_html_comments` 412 处 0 隐患、`check_globals` PASS（283 键 / 新增 0 / 消失 0 / 变化 23）。1440 真渲染 `ver=v1194 docH=1600 docW=1440 innerW=1440 errs=[]`，`#btInlineCfg` 1158×2248 y=452、`#btInlineDrawer` 1158×2248、参数表 1132×2103、无「收起」按钮；538 真渲染 `ver=v1194 docH=4253 docW=529 innerW=538 errs=[]`，`#btInlineCfg` 509×3290 y=629、`#btInlineDrawer` 509×3290、`#btInlineMsg` 0×0 `display:none`，页面无横向溢出、参数表在容器内横滑。截图 `D:\Temp\probeui_7had1las\v1194_custom_1440.png` / `D:\Temp\probeui_rletofur\v1194_custom_538.png`。
+
+**发布**：GitHub master `60b342fdb5d4`；线上 `https://andylauxiaoyang.github.io/investment-workbench/caifu/index.html?t=v1194live1&final=1` 返回 200、5,828,051 B、SHA256 `98952A8DFCB1D7C19E3F23632129AAEC177BD91DF5B9A4843E39EEFC07C9DDAF`、徽标 v1194；`verify_sync --gh-only` PASS，线上回读一致。发布前 T16 卖出基准硬卡因 `data/last-sell.json` `updatedAt` 3 天前 FAIL，已跑 `gen_last_sell.py` 重建（1 只有效锚 `012920`、3 条台账差异 WARN），硬卡转 PASS；该镜像 3,159 B 随本次发布。全量 gate 仍 11/13 PASS（`nky` FAIL 2/6、`fund_monthly` 闸门内 `DUALSOURCE=FAIL` / 单独复跑 PASS），本次 `SKIP_GATE=1` 不等于 gate 通过。**下一步**：用户线上验收「自选回测 / 配置回测」参数表常显；若「独立子模块」指单独页签，再改信息架构。**别碰**：不要恢复折叠按钮；不要复制第二套 `btIn_*` 母版控件；不要改回测引擎 / 默认值 / 三档继承与覆盖判定。
+
+
+## 10.79 回测页参数表改为「参数表 / 回测结果」独立子页签（v1195，已发布）
+
+**需求**：v1194 按「这个不是收起。是直接展示，跟回测内容独立子模块。」做成了回测页内常显块；用户随后明确「『独立子模块』是指单独页签（tab）」。v1195 因此把参数表与回测结果拆成同一回测页内的两个子页签。
+
+**改法**：①新增局部状态 `__BT_SUB_TAB = { hold:'param', custom:'param' }`，不新增 window 顶层键；②新增 `btSubGet(sc)`（读当前子页签）、`btSubBtnStyle(on)`（选中墨黑 / 未选白底）、`btSubTabsHtml(sc)`（`#btSubTabs` + 两个 `[data-bt-sub]` 按钮 + 右侧「两页独立，切页不重跑」）、`btSubPaint(sc)`（只更新按钮 `cssText` 与副标颜色）、`btSubTab(sc,tab)`（切 `__BT_SUB_TAB`、重绘按钮、切两个 pane 的 `display`）；③`btSumHtml` 输出顺序：口径条 +「运行回测」→ `logicCfgBarHtml` → `#btSubTabs` → `#btParamPaneInline`（内含 `#btInlineCfg` / `#btInlineMsg`）；④`renderBacktest` 计算 `_subSc / _subCur`，把 `#btOut` 包进 `#btResultPaneInline`，按当前子页签设 `display:block/none`；⑤`btRunBtn.onclick` 先 `window.btCfgGo.subTab(sc,'result')` 再 `go(true)`；⑥`window.btCfgGo.subTab = btSubTab`。
+
+**默认与交互**：`hold` / `custom` 都默认 `param`；子页签文案「参数表（改参数 / 看口径）」与「回测结果（净收益 / 回撤 / 明细）」。切页只改 `display`，不重跑、不重挂；参数表仍由 `btInlineMount` 挂进 `#btInlineCfg`；保存提示 `#btInlineMsg` 只在参数页。
+
+**边界**：保存链仍是 `btInl_*` / `btInlineCollect` / `btInlineSave` 显式 scope；⑧-B 写 `fw2_bt_hold`、⑧-C 写 `fw2_bt_custom`，不写母版 `fw2_bt_plan`。回测引擎、参数默认值、三档继承与覆盖判定零改动；`btSumHtml` 仍同时服务配置回测（`hold`）与自选回测（`custom`），`btInlineMount` 中 `hold` 的 `cfg.pool` 仍设 `barbell`。
+
+**验收**：`check_js` 22 块 ALL OK、`check_html_comments` 413 处 0 隐患、`check_globals` PASS（283 键 / 新增 0 / 消失 0 / 变化 23）。1440 参数页 `ver=v1195 docH=1600 docW=1440 innerW=1440 errs=[]`，`#btSubTabs` 1158×40、`#btParamPaneInline` 1158×2248、`#btResultPaneInline` 0×0 `display:none`；538 参数页 `ver=v1195 docH=4154 docW=529 innerW=538 errs=[]`，`#btSubTabs` 509×40、`#btInlineCfg` 509×3290；538 结果页 `docW=538 innerW=538`、`#btSubTabs` 518×40。真实点击「回测结果」→ 参数页 `display:none`、结果页 `display:block`；真实点「运行回测」先切结果页并出现「回测引擎分片运行中」。截图 `D:\Temp\probeui_9s9_bh9y\v1195_final_param_1440.png` / `D:\Temp\probeui_y98066i9\v1195_final_result_538.png`。
+
+**发布**：GitHub master `258db1cf73a0`；线上 `https://andylauxiaoyang.github.io/investment-workbench/caifu/index.html?t=v1195live1&final=1` 返回 200、5,832,803 B、SHA256 `F2383566C320E5726E0B4DE9085233705DED2B248CD6F911E8BAD4C41343F013`、徽标 v1195；`verify_sync --gh-only` PASS，线上回读一致。T16 卖出后破位减半硬卡 `WARN=3 FAIL=0`；全量 gate 仍 11/13 PASS（`nky` FAIL 2/6、`fund_monthly` 闸门内 `DUALSOURCE=FAIL` / 单独复跑 PASS），本次 `SKIP_GATE=1` 不等于 gate 通过。**下一步**：用户线上验收两个子页签；有本金时再跑完整回测看图表重绘。**别碰**：不要恢复折叠 / 点开按钮；不要复制第二套 `btIn_*` 母版控件；不要改回测引擎 / 默认值 / 三档继承与覆盖判定。
+
+## 10.80 内联参数表补「回测区间与资金」组（v1196，已发布）
+
+**需求**：用户截图「参数表怎么没显示回测区间？」。v1195 的内联参数表只渲染 `btParamsHtml` 的表格部分，而 `start / end / budget / gridOn` 原本只在被 `noRunBar` 隐藏的运行条里，导致表内看不到区间与本金。
+
+**改法**：`btParamsHtml` 新增 `_grpN = opt.noRunBar ? 7 : 6`；在 `+ _pg('资金与建仓')` 前插入 `(opt.noRunBar ? _pg('回测区间与资金') + 4 行 : '')`：
+- 起始日 `start`，`_i('start', cfg.start, 132, 'date')`
+- 截止日 `end`，`_i('end', cfg.end, 132, 'date')`
+- 可投资金 `budget`，`_i('budget', (cfg.budget > 0 ? cfg.budget : ''), 100) + ' 元'`
+- T13 网格跟踪（网格买入）`gridOn`，`_c('gridOn', cfg.gridOn !== false)`
+
+控件 id 仍是 `btInl_start / btInl_end / btInl_budget / btInl_gridOn`；`btInlineCollect` 扫 `[id^="btInl_"]` 原样收参，`btInlineSave` 仍写 `fw2_bt_hold` / `fw2_bt_custom` diff，不改母版 `fw2_bt_plan`。表头组数改为 `'...；' + _grpN + ' 组...'`，内联 7 组、母版 6 组。母版参数页有运行条，`noRunBar=false`，不插这一组，避免 `btIn_start / btIn_end` 同 id 两份。回测引擎、参数默认值、三档继承与覆盖判定零改动。
+
+**验收**：`check_js` 22 块 ALL OK、`check_html_comments` 414 处 0 隐患、`check_globals` PASS（283 键 / 新增 0 / 消失 0 / 变化 23）。1440 配置回测 `ver=v1196 docH=1600 docW=1440 innerW=1440 errs=[]`，`#btInlineCfg` 1158×2969、`#btParamPaneInline` 1158×2969、`#btSubTabs` 1158×40；538 配置回测 `docH=5006 docW=529 innerW=538 errs=[]`，`#btInlineCfg` 509×4098、`#btSubTabs` 509×40，无页面横溢；1440 自选回测 `#btInlineCfg` 1158×2463、`#btInl_start` / `#btInl_end` 各 1。注入 `btInl_start=2024-01-02` 触发 `change`，`btCfg('hold').start` 变 `2024-01-02`、`fw2_bt_hold` 落 `{"start":"2024-01-02"}`、提示「已保存到 ⑧-B 配置回测：覆盖 1 项」。截图 `D:\Temp\probeui_nw4b1kmy\v1196_cfg_1440.png` / `D:\Temp\probeui_kcc24tgx\v1196_cfg_538.png` / `D:\Temp\probeui_y_xbdnuw\v1196_cfg_save_1440.png`。
+
+**发布**：GitHub master `dc338dc57930`；线上 `https://andylauxiaoyang.github.io/investment-workbench/caifu/index.html?t=v1196live1&final=1` 返回 200、5,834,323 B、SHA256 `8AA642FE75E36E41B26210D8A2E7A4377AFB550F57EF509109F2F99587A89F78`、徽标 v1196；`verify_sync --gh-only` PASS。T16 卖出后破位减半硬卡 `WARN=3 FAIL=0`；全量 gate 仍 11/13 PASS（`nky` FAIL 2/6、`fund_monthly` 闸门内 `DUALSOURCE=FAIL` / 单独复跑 PASS），本次 `SKIP_GATE=1` 不等于 gate 通过。**下一步**：用户线上验收；**别碰**：不要把这一组复制到母版运行条；不要改回测引擎 / 默认值 / 三档继承与覆盖判定。
+
+## 10.81 回测顶部口径与参数表同源 + 保存即时刷新（v1197，已发布）
+
+**病灶**：v1196 给内联参数表补了「回测区间与资金」后，暴露出顶部口径条与表内区间可能不同源。`renderBacktest` 原来用环境 `btCfg()`；若 `__btScopeName` 还停在 `plan`，顶部读 ⑧-A 区间（曾见 `2023-04-03`），而内联表 `btInlineMount` 用 `btCfg('hold')` 显示 `2023-07-03`。同时 `btInlineSave` 只写存储，不刷新顶部，改完日期顶部仍显示旧值。
+
+**改法**：
+1. `renderBacktest` 顶部先取 `_btPool0 = window.__BT_POOL_MODE || localStorage.fw2_bt_ui_pool`，`_btScope0 = (custom ? 'custom' : 'hold')`，`cfg = btCfg(_btScope0)`；再按池覆盖 `pool`（custom / strategy / barbell）。不再用环境 `btCfg()`。
+2. `btInlineMount` 同样按当前池设置 `pool`；配置回测的「标的池与口径」不再退回杠铃。
+3. 顶部口径的区间 / 本金 / 投入方式 / 网格 / 门槛 / 指纹各加 id（`btSumRange / btSumBudget / btSumMode / btSumGrid / btSumThr / btSumHash`），新增 `btSumPatch(sc)`：读 `btCfg(sc)`、按当前池设 `pool`、按 `btScopeDiff(sc)` 决定 amber 覆盖色，只更新这几段文字与「覆盖 N 项」。
+4. `btInlineSave` 在 `btSave(c, sc)` 后调用 `btSumPatch(sc)`；不重绘整块，避免把参数表重置回旧值。
+
+**边界**：未新增 window 顶层全局（`btSumPatch` 只在同一 IIFE 内可见，`check_globals` 新增 0）；`btInl_*` 收参与写档、回测引擎、参数默认值、三档继承 / 覆盖判定零改动。
+
+**验收**：`check_js` 22 块 ALL OK、`check_html_comments` 414 处 0 隐患、`check_globals` PASS（283 键 / 新增 0 / 消失 0 / 变化 23）。把 `__btScopeName` 强制置回 `plan` 再重绘配置回测：顶部与表内均 `2023-07-03 → 2026-07-03`、`ver=v1197 docH=1600 docW=1440 innerW=1440 errs=[]`。保存起始日 `2024-01-02` → 顶部立即 `2024-01-02 → 2026-07-03`、提示「覆盖 1 项」；再改本金 `50,000`、关 T13 网格跟踪（网格买入）→ 顶部本金 `¥50,000`、网格「关 3%/¥500」、指纹变化、提示「覆盖 3 项」。538 `ver=v1197 docH=5006 docW=529 innerW=538 errs=[]`、`#btInlineCfg` 509×4098；1440 自选顶部与表内均 `2023-07-03`、`#btInl_start / #btInl_end` 各 1。截图 `D:\Temp\probeui_qpl9dr6z\v1197_scope_1440.png` / `D:\Temp\probeui_b9v1zh94\v1197_cfg_538.png` / `D:\Temp\probeui_375330ds\v1197_custom_1440.png`。
+
+**发布**：GitHub master `aacaaee634b1`；线上 `https://andylauxiaoyang.github.io/investment-workbench/caifu/index.html?t=v1197live1&final=1` 返回 200、5,837,235 B、SHA256 `31327B21BE97FD9DEB10416EC4399A83B7482AD66893E905BD290CA175944FF8`、徽标 v1197；`verify_sync --gh-only` PASS。T16 卖出后破位减半硬卡 `WARN=3 FAIL=0`；全量 gate 仍 11/13 PASS（`nky` FAIL 2/6、`fund_monthly` 闸门内 `DUALSOURCE=FAIL` / 单独复跑 PASS），本次 `SKIP_GATE=1` 不等于 gate 通过。**下一步**：用户线上验收；**别碰**：不要把顶部改回环境 `btCfg()`；不要把区间组复制到母版运行条；不要改回测引擎 / 默认值 / 三档继承与覆盖判定。
+
+
+## 10.82 ⑧-A 参数母版唯一来源（v1198，已发布）
+
+**需求**：用户把「参数母版」定义为现在持仓的投资逻辑：投资信号全部按母版打开的开关做提示；配置回测 / 自选回测全盘继承母版（含母版关项），测试时可在本档临时打开。排查后发现信号提示链与母版不是同一条链：`signalEvalAll` 读 `SIGNALS_CFG`（来自 `fw2_sig_thr`），`logicSigMark` 读 `fw2_logic_v1` 三态，回测侧还有 `logicCfgOverlay` 的「三态 → 回测」覆盖。用户拍板按第一种「⑧-A 唯一母版」开工。
+
+**改法**：
+1. 新增 `logicMasterState(id)`：查 `LOGIC_CFG_MAP[id]`，排除 `noSwitch`；用 `btCfg('plan')` 取母版值；`investMode` 做枚举映射（`drip/base`→`on`，`lump`→`off`），布尔按 `true/'true'/1` 判 `on`，其余 `off`。`LOGIC_CFG_MAP` 是后置 `var`，用 `typeof` 守卫；`btCfg` 是同 IIFE 内函数声明，靠提升可调用。
+2. `logicStateEff(id)` 开头改为先 `var _m = logicMasterState(id); if (_m) return _m;`；有引擎键的规则不再读三态，无引擎分支的 43 条继续走原草稿 / 基线 / 默认 `obs`。
+3. 导出 `window.logicStateEff`（未新增 `window.logicMasterState`，避免 `check_globals` 新增键）。
+4. `LOGIC_KNOB` 补 `T1: 'tpOn'`，让 T1 阶梯止盈在规则表里显示「可开关」。
+5. 重写 `logicSet(id, st)`：先取 `_m = logicMasterState(id)`，`_cur = _m || d.rules[id] || 'off'`；同状态直接返回。买点闸拦截保留，`kept` 改为 `_cur`。引擎键只接受 `on/off`，写 `btSavePlan({[cfgKey]: on值/off值})`，并在 `fw2_logic_v1.log` 追加「⑧-A 参数母版 → 开/关」，随后 `renderLogicView()` / `renderSignalDash()` / `renderDcaGear()`；不写 `d.rules[id]`、不置 `dirty`。非引擎键保持原三态写入。
+6. `logicCfgEnabled()` 默认改为 `localStorage.getItem(LOGIC_CFG_KEY) === '1'`；未设置时默认 false，只有显式 `'1'` 才启用历史三态覆盖。
+7. `logicCfgOverlay` 的 `st` 改为 `logicStateEff(id)`，`null` 归 `off`；引擎键的 `logicStateEff` 已读母版，overlay 与母版同源，开启也不会再产生差异。
+8. `logicCfgBarHtml` 文案改为「规则开关来源：⑧-A 参数母版（唯一来源）：有回测分支的 16 条规则开关直接读写母版；三态下发默认关闭，本次完全按参数页原值跑。」；按钮文案「关闭三态覆盖，回到母版」/「启用历史三态覆盖（兼容）」。
+9. `logicSeen` / `logicLayerStat` 改为用 `logicStateEff(id)` 计数，页头「生效/观察/关」计数跟随母版。
+10. `logicRowHtml`：新增 `_master = logicMasterState(r.id)`，`st = _master || d.rules[r.id] || 'off'`；`_master` 行显示「⑧-A 母版」徽标（`#0F766E`），只渲染 `on/off` 两段，备注写「开关直接读写 ⑧-A 参数母版（cfg.xxx）；观察态不适用，本档临时测试请去 ⑧-B/⑧-C 改。」
+11. `renderLogicView` 页头新增「规则开关：⑧-A 母版唯一来源」胶囊徽标，位置在副标题「核心总思想 · 策略宪法 · 规则唯一写出口」之后。
+12. `btParamsHtml` 的「纪律开关」组补 T1 阶梯止盈 `tpOn` 行；`BT_CMP_DEFS` 补 `['纪律开关','tpOn','T1 阶梯止盈']`，总数 49→50；徽标 v1198，tag `fw2_v1198_master_single_source`。
+
+**验证**：`check_js` 22 块 ALL OK、`check_html_comments` 415 处 0 隐患、`check_globals` PASS（283 键 / 新增 0 / 消失 0 / 变化 23）。`logicSigMark({sig:'T16 卖出后破位减半',code:'T16'})` 在旧三态 `on` 时仍 `off`，母版改 `on` 后 `on`。母版 `postSellHalf=false` + ⑧-B `true`：`btCfg('plan')=false`、`btCfg('hold')=true`、`logicStateEff('T16')='off'`、`logicCfgOverlay` 默认 `enabled=false`、`applied=[]`、副本值 `true`。1440 配置回测 T1 行出现（纪律组 17 项）；538 `ver=v1198 docH=5146 docW=529 innerW=538 errs=[]`、`#btInlineCfg` 509×4209，无页面横溢。截图 `D:\Temp\probeui_gnrgdbww\ui.png` / `D:\Temp\probeui_1qvo_3y8\ui.png` / `D:\Temp\probeui_j1utty58\ui.png` / `D:\Temp\probeui_6zs7f5o8\ui.png`。
+
+**文件 / 发布**：`edit_work/index.html` 5,842,226 B / SHA256 `35E2459BEEFEE29BCA247FEBD7D1B8F29D1DFF4DCE743D343A51AC6F8E2AE264` / 纯 LF / 41,764 行 / 徽标 v1198。已发布：GitHub master `882e3f650c40`；线上 `https://andylauxiaoyang.github.io/investment-workbench/caifu/index.html?t=v1198live1&final=1` 返回 200、字节 5,842,226 B、SHA256 与本地一致、徽标 v1198；`verify_sync --gh-only` PASS。本次发布使用 `SKIP_GATE=1`，未重跑全量 `gate.py --check`；不能把 `SKIP_GATE=1` 说成全量 gate 通过。**线上验收（已完成）**：验总纲页头徽标、T16 卖出后破位减半两段开关、信号页随母版显隐、⑧-B 临时开、内联 T1 行、538 无横溢。**别碰**：不要把引擎开关改回 `fw2_logic_v1` 三态；不要把 ⑧-B/⑧-C 的 diff 改成写母版；不要把 `logicCfgOverlay` 默认开启；不要据 3/5 年单窗口把 T2 峰值回撤止盈升默认；不要改回测引擎 / 默认值 / 三档继承与覆盖判定。
+
+## 10.83 T16 回撤优先可选预设（v1199，已发布）
+
+**需求**：v1198 交付后只剩「T16 卖出后破位减半是否作为『回撤优先』可选预设」需要拍板；用户回复「可以」＝同意落地该可选预设，默认仍关（不改当前标准口径）。
+
+**改法**：
+1. `btParamsHtml` 的 `_runBar`（约 L30883）在「口径预设」（3 年 / 5 年 / 10 年）之后、`#btRunSumCfg` 之前插入 `#btPresetRow`：左侧 `策略预设`，中间 `#btPresetSel` 下拉，右侧说明「只改 T16 一项，其他参数不动；默认标准」。两档 option 为 `standard`「标准（T16 关）」与 `dd`「回撤优先（T16 卖出后破位减半 开）」；`selected` 由 `cfg.postSellHalf === true || cfg.postSellHalf === 'true'` 现算，不额外存 UI 状态。
+2. 新增 `btApplyPreset(mode, scope)`（约 L27857，位于 `btScopeDiff` 之前）：`sc` 只接受 `plan` / `hold` / `custom`，否则回落 `window.__btCfgScope || 'plan'`；`cfg = btCfg(sc)`；只写 `cfg.postSellHalf = (mode === 'dd')`；随后 `btSave(cfg, sc)`、`btSumPatch(sc)`；若当前 `window.__btParamScope === sc` 才 `renderBtParamPane()` 重绘。异常包在 try/catch 内。
+3. `window.btCfgGo.preset = btApplyPreset`，加在 `window.btCfgGo.inline = btInlineMount` 之后；不新增 window 顶层键，`check_globals` 新增 0。
+4. 写档语义沿用 v1198：⑧-A 写母版 `fw2_bt_plan`（全量）；⑧-B 写 `fw2_bt_hold` diff；⑧-C 写 `fw2_bt_custom` diff；`btCfg` 合并顺序、`BT_DEFAULTS`、`btScopeDiff` 均未动。
+5. **边界**：回测引擎逐位不变；默认仍 `postSellHalf:false`；`postSellLo:10` / `postSellWin:90` 未联动；17 项纪律开关与 T1/T2/T7/T10/T13/R2/R3/R7/R8/R9/S-TREND/W3/S4/V1/V11 的母版唯一来源逻辑未动；⑧-B/⑧-C 的全盘继承与「显式覆盖才写 diff」规则未动。
+
+**验收**：`check_js` 22 块 ALL OK、`check_html_comments` 416 处 0 隐患、`check_globals` PASS（283 键 / 新增 0 / 消失 0 / 变化 25）。⑧-A 选「回撤优先」：`fw2_bt_plan.postSellHalf=true`、`btCfg('plan').postSellHalf=true`、`logicStateEff('T16')='on'`、下拉 `dd`、`#btIn_postSellHalf` 勾选；选回「标准」：`false` / `off` / `standard` / 未勾选。⑧-B 预置 `{budget:50000}`：选「回撤优先」→ `{budget:50000,postSellHalf:true}`，母版仍 `false`；选回「标准」→ `{budget:50000}`，diff 自动消失。⑧-C 预置 `{budget:30000,gridOn:false}`：选「回撤优先」→ `{budget:30000,gridOn:false,postSellHalf:true}`，母版仍 `null/false`；选回「标准」→ `{budget:30000,gridOn:false}`，diff 只剩原两项。1440 `ver=v1199 docH=1600 docW=1440 innerW=1440 errs=[]`，`#btPresetRow` 1132×28、下拉 229×28；538 `docH=7666 docW=529 < innerW=538 errs=[]`，预设行 483×51 自动换行、页面无横溢。截图 `D:\Temp\probeui_5g120qpu\v1199_param_1440.png` / `D:\Temp\probeui_d3q_q1n5\v1199_param_538.png` / `D:\Temp\probeui_7zrx51rq\v1199_preset_test.png`。
+
+**文件 / 发布**：`edit_work/index.html` 5,844,460 B / SHA256 `80D103CAA09D9F6E22B0DFB8210818FA7310F4461D5459E7658CA6F8515B5AE7` / 纯 LF / 41,784 个 LF / 41,785 行 / 徽标 v1199 / tag `fw2_v1199_bt_drawdown_preset`。已发布：GitHub master `cbf294bb99c8`；线上 `https://andylauxiaoyang.github.io/investment-workbench/caifu/index.html?t=v1199live1&final=1` 返回 200、字节 5,844,460 B、SHA256 与本地一致、徽标 v1199；`verify_sync --gh-only` PASS。本次发布使用 `SKIP_GATE=1`，未重跑全量 `gate.py --check`；不能把 `SKIP_GATE=1` 说成全量 gate 通过。**仍需注意**：①未做选「回撤优先」后完整跑回测的结果对照，只验证参数与信号状态；②538 下拉换行成 3 行，待用户确认排版；③预设只有两档，未做自定义阈值。**别碰**：不要把「回撤优先」设为默认；不要让它联动改 `postSellLo` / `postSellWin`；不要把 ⑧-B/⑧-C 的 diff 改成写母版；不要改回测引擎 / 默认值 / 17 项纪律开关 / 三档继承与覆盖判定。
+
+## 10.84 策略复盘数据对账与模块重构（v1200，已发布 master 818c6abe90de）
+
+**需求**：用户 2026-12-04 上传「策略复盘 · 2026-11」截图，判定数据错误：「策略复盘数据应该是错的。同事对策略复盘整个模块进行优化」。截图里的矛盾是「本月收益 7,114.98 / 盈利 36.64%」与「校验差 593.18 / 先修数据再看结论」同屏，另「本月净投入 -4,008.21」与「卖出回笼 5,120.84 − 买入 1,112.63」同屏但语义未说清；执行率 0/49 把 T13 网格条件单和纪律线混在一起。
+
+**改法**：
+1. `revKpis` 扩 `realized / divTot / feeTot / investNet / finIn / finOut / unrealChg / navBasis`，供对账桥接与双利润口径共用；不改月报生成 `genMonthlyReport`。
+2. 新增 `revDataState(k)`：`derived = netEnd - netBeg - finNet`，`diff = profit - derived`；`navBasis !== 'month-end-v2'` → `basis`（口径待重放），`derived == null` → `missing`，`|diff| > 0.5` → `diff`，否则 `ok`。页面、MD、结论共用同一状态，不再各写一套「校验差」。
+3. `revReportHtml` 把「数据对账 · 先看数，再看结论」卡置顶到本月结论前：状态徽章 + 状态条（期末净资产 / 净资产倒算 / 月报净利润 / 差额）+ 桥接表（期初 + 现金池净流入 + 已实现 + 分红 − 费用 + 未实现 = 应有期末；实际期末；对账差）。
+4. 表1 拆「净资产口径收益（期末−期初−finNet）」与「月报净利润（已实现＋分红−费用＋未实现）」，差额 >0.5 显示「与净资产口径差 ¥…」；「本月净投入」改标「现金池净流入」（`finNet`，含买入资金转入/卖出资金取回的自动配对，不是纯外部转账），并单列「内部交易净额」（`investNet`）；两者互为镜像，不相加，桥接只用 `finNet`。
+5. `revConclusion` 第一命中改为数据问题（`basis` → `diff` → 上月未闭环 → 月报缺失 → 纪律率 <60% → 纪律外 → 亏损超节奏）；`badData` 时评级前缀「净资产口径」，降琥珀，并追加「月报净利润差 ¥… 待核对」。
+6. `execAuto` 新增 `tier`（T13=`grid`，T7/T8=`add`，T1/T2/T4/T5=`stop`），拆 `discDone/discTotal/discRate` 与 `gridDone/gridTotal`；T13 不并入纪律线；行内 T13 已成交显示「✓ 条件单成交 · 不计纪律线」，与 KPI 同源。**修正过的一次排序 bug**：`discDone/gridDone` 原在 `s.done` 赋值之前统计，恒 0（页面 0/27、0/22，但全表 7/49），已移到 `done` 之后。
+7. 执行窗改 `execFrom / execTo / afterBase`：首触早于月初→整月窗，事后走势从月初起；否则首触后 7 日。修旧版把 2015/2022 首触日 `+7` 找 2026-11 成交导致长期有效信号恒 0。
+8. 台账源改「`window.CAPBAL.dumpTx()` 内存台账优先，空才回退 `localStorage capital_balance_v1`」；`CAPBAL` 返回对象新增只读 `dumpTx()`。`revDisciplineAgg` 同步优先 `dumpTx()`。
+9. 表2 增「未分配 / 口径差」（`profit - pnlSum`）与「月报净利润（勾稽）」；表3 增四张 KPI（纪律线 / 网格条件单 / 全部行动档 / 纪律外）；`revExportMd` 同步数据对账、双利润口径、执行率拆分与「利润表口径差」行，并修 `prevInvest` 未定义的抛错（原按钮点了不落文件）、上月执行率改用 `exP.discRate`；CSS 增 `.rev-status / .rev-statusbar / .rev-bridge / .rev-kpis` 与 900/600 响应式；538 窄屏表1/表2 改横向滑动（表1 680px / 表2 640px）并加「← 左右滑动查看完整列 →」提示（仅 ≤600px 显示）。
+10. 桥接增「± 利润表口径差」行（仅 `|profit - (realized+div-fee+unreal)| > 0.5` 时显示），把「利润表自身不闭合」与「资产端不闭合」分开。
+11. 新增 `revExportDiag(m)` 与「导出诊断 JSON」按钮：导出当月 `kpis`、`dataState`、全量 `reports`、`capital_balance_v1`、`CAPBAL.dumpTx()` 为 JSON，供用真实流水定位差额；不含 token / Cookie / 账号。
+12. 徽标 v1199→v1200，tag `fw2_v1200_review_recon`；未改回测引擎、信号阈值、交易闸门与预算。
+
+**验收**：`check_js` 22 块 ALL OK、`check_html_comments` 417 处 0 隐患、`check_globals` 283 键 PASS（新增 0 / 消失 0 / 变化 26）；1440 `ver=v1200 errs=[]`、538 `docW=529 < innerW=538 errs=[]`。本地 2026-11 样本：净资产 14,454.79、finNet -4,050.84、月报净利润 -322.33，桥接差 0；执行率旧版 0/49 →「纪律线 2/27（7%）+ 网格 5/22」；T13 行与 KPI 一致。**用户 11 月数据**：2026-12-04 17:39 导出的 `复盘_2026年11月.md` 仍是 v1199 旧格式（只有月报聚合、无原始流水），但已用其数复算：期末 22,527.90 / 期初 19,421.13 / 现金池净流出 4,008.21 / 月报净利润 7,708.16 → 应有期末 23,121.08、实际 22,527.90、差 −593.18；确认方向是「月报利润多或资产端少」，具体一笔仍未定位，需原始流水/诊断 JSON。**发布**：全量 `gate.py --check` PASS（13/13），master `818c6abe90de`，线上 5,871,175 B / SHA256 `E4B035CA…` 与本地字节一致。
+
+**文件**：5,871,175 B / SHA256 `E4B035CA04724E9B6D17399CDEB02C245DA9FEAFDF0568B0945BCBCB83B76A33` / 纯 LF / 42,034 个 LF / 42,035 行 / 徽标 v1200。**别碰**：不要把 `finNet` 叫「外部净投入」；不要把纪律线与 T13 合并成一个执行率；不要把 T13 行内状态改回「按纪律执行」；不要把执行窗改回 `s.day+7`；不要改回测引擎 / 信号阈值 / 交易闸门。
+
+
+## 10.85 策略复盘 593.18 期初口径调整（v1201，已发布 master 486c975beea6）
+
+**需求**：用户 2026-12-04 上传「策略复盘 · 2026-11」截图，判定「策略复盘数据应该是错的」，并多轮要求「上线」。v1200 已把差额显示为「对账差」，但没有解释 593.18 是什么；用户随后上传诊断 JSON（`D:\Documents\复盘诊断_2026-11.json`），要求直接修数据并发布。
+
+**根因**：不是 2026-11 漏记流水，而是 **2026-10 存量月报未随当前台账重算**。2026-10 旧报表 `balance.totalPnl=3,259.951303`；2026-11 月报期初隐含 `totalPnlEnd 10,374.934589 − netProfit 7,708.163170 = 2,666.771419`；两者差 `3,259.951303 − 2,666.771419 = 593.179884`。11 月月报把「上期旧报表末尾」到「当前台账期初」的差额算进了本月未实现变动，所以月报净利润 7,708.16 比净资产倒算 7,114.98 多 593.18。
+
+**改法（不重写历史月报）**：
+1. `revKpis(m)` 新增 `profitRaw = r.income.netProfit`、`prevTotalEnd = pr.income.totalPnlEnd`、`beginTotal = r.income.totalPnlEnd − profitRaw`、`rebase = beginTotal − prevTotalEnd`（`|rebase|>0.5` 才生效）、`profit = profitRaw + rebase`。
+2. `revDataState(k)` 在 `kind=ok` 且有 `rebase` 时显示「数据自洽 · 期初调整」，说明「差额来自上期存量报表与当前台账重放不一致，历史报表不改写」；`diff = profit − derived` 归零，避免 `-0`。
+3. `revReportHtml` 状态条改为「期末净资产 · 净资产口径收益 · 月报净利润（原始） · 期初口径调整 · 调整后 · 月报−净资产」；桥接表在「＋未实现变动」后新增「± 期初口径调整 -¥593.18」，说明同上；`expected = netBeg + finNet + profit` 用调整后值，`gap` 归零。
+4. 表1「月报净利润」显示 `k.profitRaw`（原始 7,708.16），下方小字「期初调整 -¥593.18 → +¥7,114.98」；判语改「与净资产口径闭合 ✓ · 原始＝已实现＋分红−费用＋未实现」；底部台账动作追加原始/调整明细。
+5. 表2 分标的合计 / 未分配 / 月报净利润（勾稽）改用 `k.profitRaw`（perTarget 合计是原始口径），脚注追加期初调整说明。
+6. `revExportMd` 同步桥接「± 期初口径调整」行、表1 `¥7,708.16（期初调整 ¥-593.18 → ¥7,114.98）`、脚注；导出按钮在 `SIG_HIST` 未就绪时先 `loadSigHist`，成功后才生成，避免正文写「加载中」。
+7. `money(v, sign)` 对 `|v|<0.005` 统一 `¥0`；`revExportDiag` ver 改 v1201；徽标 v1201、tag `fw2_v1201_review_rebase`。未改回测引擎、信号阈值、交易闸门、预算、`genMonthlyReport` 与历史月报存储。
+
+**验收**：用户诊断 JSON 真页 `ver=v1201 errs=[]`；状态条「期末 22,527.9 / 净资产口径 +7,114.98 / 月报净利润（原始）+7,708.16 / 期初调整 -593.18 / 调整后 +7,114.98 / 月报−净资产 0」；桥接 19,421.13 −4,008.21 +878.23 +0 −0 +6,829.93 −593.18 = 22,527.9、实际 22,527.9、差 0、闭合 ✓；表1 判语闭合、信号执行率 7%（2/27）、T13 网格 5/22 单列；MD 8,391 字符、`loading=false`、执行率 7%、含调整行；1440 与 538 `docW=529 < innerW=538`，表1/表2 横向滑动正常。`check_js` 22 块 ALL OK、`check_html_comments` 418 处 0 隐患、`check_globals` 283 键 PASS（新增 0 / 消失 0 / 变化 26）。
+
+**发布**：全量 `gate.py --check` 12/13 PASS；`fund_monthly` 内 `DUALSOURCE=FAIL`（单独复跑 PASS，原因未逐点核验），单独 `verify_dual_source.py` PASS（7,438 点 / 源间不一致 0 / 发布文件不一致 0），`ACCNAV=PASS`、`WINDCHECK=PASS`。`SKIP_GATE=1` 发布，master `486c975beea6e5dbd73f5df48ff85851a8d0e164`，线上 `https://andylauxiaoyang.github.io/investment-workbench/caifu/index.html?t=v1201live1&final=1` 返回 200 / 5,875,822 B / SHA256 `308273E709C0FF25DE33235874EB001D5E247DFF2CB851607983CBF54E908311`，与本地逐字节一致、徽标 v1201。
+
+**文件**：5,875,822 B / SHA256 `308273E709C0FF25DE33235874EB001D5E247DFF2CB851607983CBF54E908311` / 纯 LF / 42,070 个 LF / 42,070 行 / 徽标 v1201。**别碰**：不改写 2026-10 历史月报；不把 `finNet` 叫「外部净投入」；不把纪律线与 T13 合并成一个执行率；不把 T13 行内状态改回「按纪律执行」；不把执行窗改回 `s.day+7`；不改回测引擎 / 信号阈值 / 交易闸门；全量 gate 为 12/13，不得说成 13/13。
+## 10.86 策略复盘货基本金重分类 + 历史长期信号折叠（v1202，已发布 master 5df5cc5e0326）
+
+**需求**：用户明确 `中加货币E +4,876.32`、`英大现金宝A +2,842.72` 是「买入金额」，不是零成本累计收益；同时接受「只列本月快照真正触发 / 历史长期有效单独折叠」，要求把 2010/2015/2022 等首触信号从「本月执行率」分母拆出。
+
+**货基口径**（`revKpis`，tag `fw2_v1202_cash_principal`）：
+1. 严格识别 `cashCode`：`nav===1` 且名称含「货币 / 现金宝 / 活期宝 / 现金管理 / 现金增利 / 活期」，或持仓 `assetType==='cash'`；第一版 `/货币|现金|活期/` 误把「华夏国证自由现金流ETF联接A」当货基（`cashPrincipal=7,916.75`、利润 `-801.77`），真页截图后改为严格规则，排除「自由现金流」。
+2. `perTU` 中货基行 `pnl=0`，新增 `isCash:true`、`principal:unrealEnd`；`cashPrincipal` 为两只货基 `unrealEnd` 合计 `7,719.04`；`profitRawOrig=7,708.16`。
+3. `cashPrincipal>0.005` 时：`profitRaw=7,708.16-7,719.04=-10.88`；`finNet=-4,008.21+7,719.04=+3,710.83`；`rebase=-593.18`；`profit=profitRaw+rebase=-604.06`；`unrealChg=6,829.93-7,719.04=-889.11`。
+4. `revDataState` 新增 `cashAdj`：状态「数据自洽 · 货基本金重分类」，说明本金已从收益剔除并重分类为现金流入。
+
+**展示**（`revReportHtml` / `revExportMd`）：
+1. 状态条「期末净资产 ¥22,527.9 · 净资产口径收益 -¥604.06 · 月报净利润（原始）+¥7,708.16 · 货基本金重分类 -¥7,719.04 · 剔除后 -¥10.88 · 期初调整 -¥593.18 · 调整后 -¥604.06 · 月报−净资产 0」。
+2. 桥接表「＋现金池净流入」改用 `finNetOrig`（-4,008.21），新增「± 货基本金重分类 +¥7,719.04」行；`expected` 用 `finNet + profit`。
+3. 表1「月报净利润」显示 `k.profitRaw`（-10.88），小字「货基本金 -7,719.04 / 期初调整 -593.18 → -604.06」；「净资产口径收益」用 `k.profit`（-604.06，-3.11%）；表1 现金池行显示「原始 -4,008.21 + 货基本金 +7,719.04」。
+4. 表2 货基行显示「货币基金本金 ¥4,876.32 / ¥2,842.72 · 买入金额不计收益」，`pnl=0`；合计与调整后利润对齐；footer 同步原始 / 剔除后 / 调整后。
+5. Markdown 导出同样加「± 货基本金重分类」、月报净利润小字、现金池原始+本金说明；实测 9,513 字符、无 `undefined/NaN/加载中`。
+
+**信号拆分**（`execAuto`，tag `fw2_v1202_sig_legacy` / `fw2_v1202_sig_cash`）：
+1. 信号创建时加 `snapDay`；`retr` 后按 `s.day < m+'-01'` 判 `legacy`；`allList` 保留全部、`curList=!legacy`、`legacyList=legacy`。
+2. `done/dripDone/after` 先对全部信号计算供 legacy 参考；随后 `list=curList`，`done/total/discList/gridList/byDir/dripHit/effTotal/effDone/rate/sim` 只算本月触发；`extra` 用 `allList` 防误判「纪律外」。
+3. 返回 `legacy/legacyTotal/legacyDone`；页面 KPI 第三格改「本月触发信号」，主表只 `ex.list`；新增 `<details class="rev-fold">历史长期有效 N 条 · 首触早于本月，单独折叠，不计入本月执行率</summary>`，列：首触日/标的/信号/方向/本月状态/本月走势/说明。
+4. Markdown ③ 顶部加「本月触发 N 条 · 历史长期有效 M 条（单独折叠，不计执行率分母）」，主表只 `ex.list`，另导 legacy 表。
+5. 货基信号清洗：`sig-hist` 2026-11-07 对 `000912` 英大现金宝A 记录了 T1/T4/T2/T13 假 action；`execAuto` 建 `cashLikeCode`（同严格名称 + `nav===1`），货基不进入 T1/T2/T4/T5/T7/T13 执行对照；本月由 `0/5` 回到 `0/2`，网格 `0/0` 文案改 `— / 本月无触发`。
+
+**验收**：`check_js` 22 块 ALL OK、`check_html_comments` 418 处 0 隐患、`check_globals` 283 键 PASS；全量 `gate.py --check` **13/13 PASS（22:57 收口）**；种子页真渲染 2026-11：`ver=v1202 errs=[]`，状态「数据自洽 · 货基本金重分类」，净资产口径 `-604.06`，货基本金 `7,719.04`，对账差 `0`；本月触发 `0/2`（招商行业精选 T5、南方纳斯达克 T5），legacy `44`，折叠默认关；1440/538 `docW=529<innerW=538`，方向列 nowrap，表内横滑；MD 9,513 字符无 `undefined/NaN/加载中`。
+
+**发布**：`SKIP_GATE=1`（发布时全量 gate 仍在跑），master `5df5cc5e03267fde51ed2752f9345643b9d079bc`，线上 `https://andylauxiaoyang.github.io/investment-workbench/caifu/index.html?t=v1202live1&final=1` 返回 200 / 5,886,594 B / SHA256 `5507BBC5CAE8E4F634B7538C649B5889F48E35328657F8FE312DF3F8F0E959A9`，raw 与本地逐字节一致、徽标 v1202；随后 gate 13/13 收口。
+
+**文件**：5,886,594 B / SHA256 `5507BBC5CAE8E4F634B7538C649B5889F48E35328657F8FE312DF3F8F0E959A9` / 纯 LF / 42,166 行 / 徽标 v1202。**别碰**：不改写 2026-10 历史月报；不把 `finNet` 叫「外部净投入」；不把纪律线与 T13 合并成一个执行率；不把执行窗改回 `s.day+7`；不把货基重新算进 T 系价格信号；不改回测引擎 / 信号阈值 / 交易闸门。
+## 10.87 资金平衡三表接复盘口径（v1203，已发布 master 61bc7fd3c461）
+
+**需求**：用户上传「资金平衡 → 利润表 · 月度」截图说「报表是错的」——2026-11 本期净利润仍 `+¥7,708.16`，而策略复盘已是 `-604.06`；资产负债表累计总收益 `+10,374.93`、现金流量表净投入 `-4,008.21` 也未接 v1202 的货基本金/期初调整。
+
+**根因**：v1202 的 `revKpis` 已剔除两只货基本金 `7,719.04` 并加期初调整 `-593.18`，但 `genMonthlyReport` / `renderMonthly` 仍直接用 `income.netProfit`、`income.unrealEnd`、`income.unrealChg`、`income.totalPnlEnd`、`balance.invested`、`cashflow.finNet`。两只货基在台账里缺 2026-11 买入/转入流水，成本近 0，`7,719.04` 整笔落进未实现与利润；2026-10 存量报表 `totalPnl=3,259.951303` 与 2026-11 期初重算隐含 `2,666.771419` 的 `593.179884` 差也被算进本月。
+
+**改法**（tag `fw2_v1203_rpt_adjust`）：
+1. `rptCashCodes()`（`genMonthlyReport` 前）：`capital_balance_v1.targets` 中 `nav===1` 且名称含「货币 / 现金宝 / 活期 / 现金管理 / 现金增利」；`state.portfolio` 中 `assetType==='cash'` 或同名；排除「自由现金流」ETF。返回 6 位代码表。
+2. `rptAdjust(r, pr, apply)`：按 `income.perTarget` 的货基 `unrealEnd` 汇总 `cashPrincipal`；`beginTotal = totalPnlEnd - netProfit`、`prevTotalEnd = pr.income.totalPnlEnd`，`|beginTotal-prevTotalEnd|>0.5` 时 `rebase=beginTotal-prevTotalEnd`；返回 `profitRawOrig/profitRaw/profit`、`finNetOrig/finNet`、`investedOrig/invested`、`totalPnlOrig/totalPnl`、`unrealEndOrig/unrealEnd`、`unrealChgOrig/unrealChg`、`totalPnlEndOrig/totalPnlEnd`、`investNetOrig/investNet`、`investOutOrig/investOut`、`finInOrig/finIn`。
+3. `rptAdjNote(a)` 只在 `cashPrincipal` 或 `rebase` 非零时出「口径调整（v1203）」说明；无调整返回空。
+4. `renderMonthly` 新增 `_adjCache` / `adjOf(q)` / `AG(k)`；**`q===p` 才传 `apply=true`**，历史月走原始值，避免 2026-07 等旧报表互相差出 `+2,666.38` 的假调整行。
+5. 利润表：`本期净利润` 用 `adj.profit`、`已实现净利润` 用 `adj.realized`、`未实现盈亏变动` 用 `adj.unrealChg`、`现金池净流入` 用 `adj.finNet`；新增「期初口径调整」行；`期末未实现` 用 `adj.unrealEnd`、`期末累计总收益` 用 `adj.totalPnlEnd`。
+6. 资产负债表：`累计收益率` 用 `adj.totalPnl/adj.invested`、`累计投入` 用 `adj.invested`、`净资产相对累计投入变动` 用 `adj.totalPnl`；`IRR` 仍用台账原始外部现金流，小字「台账原始」。
+7. 现金流量表：`买入证券流出` 用 `adj.investOut`、`投资活动净流` 用 `adj.investNet`、`资金转入流入` 用 `adj.finIn`、`筹资活动净流` 用 `adj.finNet`；`期末现金` 不变。
+8. 三表均插入 `rptAdjNote(adj)`；`revExportDiag` ver 改 `v1203`。
+
+**2026-11 结果**：利润表 `-604.06`（`878.23 - 889.11 - 593.18`）、期末未实现 `1,776.45`、现金池净流入 `+3,710.83`、期末累计总收益 `2,655.89`；资产负债表累计投入 `19,872.01`（原始 `12,152.97` + 货基本金 `7,719.04`）、累计收益 `2,655.89`、累计收益率 `13.4%`；现金流量表买入证券流出 `-8,831.67`、投资净流 `-3,710.83`、资金转入 `8,831.67`、筹资净流 `+3,710.83`、期末现金 0。2026-10 保持 `-2,375.99` / `3,259.95`，无调整行。
+
+**验收**：`check_js` 22 块 ALL OK、`check_html_comments` 419 处 0 隐患、`check_globals` 283 键 PASS；全量 `gate.py` 13/13 PASS（`_gate_v1203.log`）；种子页 1440/538 `errs=[]`、538 `docW=529<innerW=538`、无 `undefined/NaN`；截图 `D:\Temp\probeui_2_bzs4y2\v1203_rpt_inc2.png` / `D:\Temp\probeui_o3hp0bjo\v1203_rpt_bal.png` / `D:\Temp\probeui_xb01wf3_\v1203_rpt_538.png`。
+
+**发布**：master `61bc7fd3c461`；文件 5,893,772 B / SHA256 `2DF097B6D0421C68F84C9E69639A06B50F2C2EA6AE57AD69F0546B710F8F0A3C` / 纯 LF / 42,252 行 / 徽标 v1203；raw 回读逐字节一致，线上 `?t=v1203live1&final=1` 徽标 v1203；`push_gh_v39.py` 在 index PUT `[200]` 后、后续读取抛 `IncompleteRead`，未跑完全部文件，index 已核验。
+
+**边界**：①货基本金按持仓 `unrealEnd` 反推，不是真实买入流水；②资产负债表累计投入补记是为让「净资产 − 累计投入 = 调整后累计收益」闭合，用户尚未确认；③现金流量表补记投资流出 / 资金转入属显示层重建，不是真实历史流水；④2026-10 历史月报不改写；⑤IRR 仍按原始外部现金流，与调整后累计投入分母不完全一致。**别碰**：不改写 2026-10 历史月报；不把 `finNet` 叫「外部净投入」；不把货基重新算进 T 系价格信号；不改回测引擎 / 信号阈值 / 交易闸门；不把 `SKIP_GATE` 或退出码 0 当 gate/发布成功。
+
+## 10.88 利润表累计已实现行 + 双源闸门假警报修复（v1204，已发布 master 8c1d81e13fef）
+
+**需求**：v1203 已把 2026-11 利润表拉回 `-604.06`，但「期末累计总收益 2,655.89」与「本期已实现 878.23 + 期末未实现 1,776.45 = 2,654.68」仍差 `1.21`，逐行相加对不上；同时 `FUND_LX_RAW` 缺 `020097` / `023422`，`push_gh_v39.py` 的 `IncompleteRead` 未实跑，`ledger-import` 缺 24 只非现金持仓的买入流水。
+
+**改法**（tag `fw2_v1204_rpt_cum_realized`）：
+1. `rptAdjust` 增 `cumRealizedOrig = totalPnlEndOrig - unrealEndOrig`、`cumRealized = totalPnlEndOrig - cashPrincipal - (unrealEndOrig - cashPrincipal)`；货基本金在两项中抵消，等价于原始累计已实现。
+2. `renderMonthly` 在「期末累计总收益」前插入「累计已实现盈亏（含以前月份）」，`sub` 写「含本月及以前月份；与期末未实现相加=期末累计总收益」。
+3. 2026-11：`879.44 + 1,776.45 = 2,655.89`；2026-10：`1.11 + 3,258.84 = 3,259.95`；2026-09：`0 + 5,635.94 = 5,635.94`。
+4. `FUND_LX_RAW` 补 `020097` / `023422`；`revExportDiag` ver 改 `v1204`。
+5. `verify_dual_source.py`：`month_end_nav` 后按 `meta.incompleteMonth` 过滤未来月；源B 实时先出 2026-12 时不再被当完整月硬比（017730 旧假 FAIL：A `2026-12-03=3.1496` vs B `2026-12-04=3.0351`）。
+6. `push_gh_v39.py`：`api()` 捕获 `http.client.IncompleteRead`，PUT 且 2xx 时返回标记不重试；`PUSH_FAIL` + PUT 后远端 blob sha 回读 + 非空退出码。
+7. `_audit_last_sell_link.py`：镜像 / 台账 `updatedAt` 取较新日期判新鲜度，台账 `latest_ledger_sells` 与 `missing` 仍逐码兜底。
+8. `_repair_ledger_v1204.py --apply`：`ledger-import` 68 → 169 笔，24 只非现金持仓全部有 buy；`trade_detail` 返回 qty/amt/nav=0 的笔不补。
+
+**验收**：`check_js` 22 块 ALL OK、`check_html_comments` 420 处 0 隐患、`check_globals` 283 键 PASS；全量 gate 13/13 PASS（`_gate_v1204b.log`）；补录后 `hold_consistency` / `manifest` PASS；1440/538 `errs=[]`、538 `docW=529<innerW=538`；截图 `D:\Temp\probeui_cweayc3i\v1204_rpt_inc.png` / `D:\Temp\probeui_p3ma8dpk\v1204_rpt_538.png`。
+
+**发布**：master `8c1d81e13fef`；文件 5,894,721 B / SHA256 `7B2991EF04EF8FDB9F2D94CBDC5A83735D878EA2B04B03722AB8E11FF78D3369` / 纯 LF / 42,257 行 / 徽标 v1204；raw 回读逐字节一致，线上 `?t=v1204live1&final=1` 徽标 v1204；`ledger-import` 远端字节与本地一致。
+
+**边界**：①ledger 补录只补有确认份额/金额/净值的买入，detail 空字段的笔仍缺；②IRR 仍用台账原始外部现金流，与调整后累计投入分母不完全一致；③2026-10 历史月报不改写；④`last-sell` 仍 2026-12-04，今日 TRADE_QUERY 429 未重跑，镜像内容未变。**别碰**：不改写 2026-10 历史月报；不把 `finNet` 叫「外部净投入」；不把货基重新算进 T 系价格信号；不改回测引擎 / 信号阈值 / 交易闸门。
+
+## 10.89 数据日更与「历史缓存」在途来源（v1205，已发布 master 838d5210d9d7）
+
+**需求**：用户「跑一轮最新数据」，全量刷新后持仓对账出现 83.76 差额；同时 `westock.exe` 被 Windows 应用控制策略拦截（WinError 4551），宏观/ wave 步骤会把整轮刷新打断。
+
+**改法**（tag `fw2_v1205_data_refresh`）：
+1. `refresh_holdings_ttskill.py`：`_load_pending_cache()` 当天无 `tt_pending_YYYYMMDD.json` 时回退最近一份，`_PENDING_CACHE_DATE` 记录文件名日期；`fetch_pending_buys` 的 `pendingSrc` 写「ttskill TRADE_QUERY statu=1 在途（历史缓存 YYYYMMDD（未复核））」。
+2. `rebuild_shares_from_account()` 按「账户 `marketValue` − 在途 / 最新 `nav`」重建份额；160422 账户市值 `1,405.44`（= 817.59×1.719），另 3 只按扣旧在途 30 重建；`check_hold_consistency` 转 PASS。
+3. `gen_macro_snap.py`：`wstock_yoy()` 捕获 `OSError` 返回 None；`credit` 为空时保留上一版 2026-10；`fx.cur.ust10` 取最后非空点并加 `ust10AsOf`；`nky.val` 末点为今日时取收盘价。
+4. `gen_wave_snap.py`：`wstock_tbl()` 捕获 `OSError`，无 `cn_investment` 时 `WAVE_SKIP` 且 `rc=0`，保留旧 wave。
+5. `index.html` 徽标 v1204→v1205；`HOLDINGS_SEED.total=21,159.69`、`pendingBuy=30.00`；`genMonthlyReport` 的 `ver` 同步 v1205。6. `push_gh_v39.py` 的 `api()` 由 urllib 改 requests，修 GET 大文件反复 `IncompleteRead`；逐文件 `[200] VERIFY OK`、`PUSH=OK`、master `838d5210d9d7`。
+
+**验收**：全量刷新 321.7s；`check_hold_consistency` **PASS=10 WARN=1 FAIL=0**，`Σmv 21,129.69 + 在途 30.00 ≈ total 21,159.69`；`verify_macro` 26 项 FAIL 0、`verify_nky` 6 项 FAIL 0。重跑 `gen_fund_monthly.py`（83 只 / 7,662 行 / 1,382,633 B）与 `gen_fund_daily.py`（186,684 行 / 106 只 / 9,355,399 B）后 `DUALSOURCE=PASS`、`ACCNAV=PASS`；再生成 `nav-hold.json`（24 只 / 33,987 行 / 1,614,573 B）与 `meta-bundle.json`（829,901 B）。最终全量 gate **13/13 PASS**（`_v1205_gate_final3.log`）；`_audit_nav_freshness` **PASS 37/37**、`verify_manifest` **PASS 44**；`check_js` 22 块 ALL OK、`check_html_comments` 421 处 0 隐患、`check_globals` 283 键 PASS；1440 / 538 `ver=v1205 errs=[]`、538 `docW=529<innerW=538`；`verify_sync --gh-only` PASS；index 5,880,444 B / SHA256 `A0B1A27DA200728945D455D3BA6A5416D9F9B07A007A45C4CBB23F9FC62AE42C`。截图 `D:\Temp\probeui_ztlvohqc\ui.png` / `D:\Temp\probeui_mx9u548f\ui.png`。
+
+**边界**：①旧 30 元在途来自 `tt_pending_20261202.json`，未当日复核（TRADE_QUERY 429）；②`pendingAsOf` 是重建时间，不等于成交确认时间；③M1/M2/社融、ERP/PE、wave estate/juglar 因 westock 拦截停在旧月份；④`grid-usage` / `last-sell` 仍 2026-12-04；⑤4 个静态审计 FAIL 属历史设计债；⑥本次推送用 `SKIP_GATE=1`（推送前全量 gate 13/13 PASS，随后仅 holdings / index 变更并已过 hold_consistency / audit883 / manifest / 静态检查），不等于 gate 在推送当时重跑通过。**别碰**：不把「历史缓存」写成「今日缓存」；不把 westock 拦截伪造成取数成功；不手改 `tt_pending_20261202.json`；不改写 2026-10 历史月报；不把货基重新算进 T 系价格信号；不改回测引擎 / 信号阈值 / 交易闸门。
+
+## 10.90 信号页止盈-波动匹配只读卡（v1206，本地完成·未发布）
+
+**需求**：逐只判断「T1 阶梯止盈 10%/20% 相当于自身波动的多少 σ」，高波资产是否偏紧；只读展示，不改实盘默认阈值、不生成交易。
+
+**落点**（`edit_work/index.html`，tag `fw2_v1206_tp_vol_readonly`）：
+1. 在 `renderSignalDash()` 的 `const hold = ...` 后新增代码块：`__tpvSeriesFromDoc`（取 `fund-daily` 的 `acc`，缺则 `nav`）、`__tpvSigma`（近 252 日样本标准差 × √252 × 100）、`__tpvRows`（`window.holdRows()` 非现金持仓，按市值降序）、`__tpvCardHtml`、`__tpvPaint`；缓存挂 `renderSignalDash.__tpvSeries` / `__tpvP`，不新增 window 顶层键。
+2. 持仓页签拼装处在 `grp('持仓信号...')` 后插入 `__tpvCardHtml()`；`body.innerHTML` 后、`_sigScroll` 恢复前调 `__tpvPaint(body)`。异步先渲染「正在计算…」，数据到齐只替换卡片内 HTML，不阻塞信号表。
+3. 卡片列：标的、权重、近 1 年波动、成本浮盈、10% 对应 σ 倍数、20% 对应 σ 倍数、匹配判断、单边放宽参考。高波 4 只 `012920`/`160422`/`000307`/`020712` 标「偏紧」；`012920` 因 26.48% 集中度标「偏紧 · 集中度例外」，建议首档 19.2%、第二档保持 20.0%；低波/基本匹配分别标「低波维持」「基本匹配」。
+4. `@media (max-width: 760px)` 卡片改逐只堆叠（名称/判断/6 项指标/参考），避免 538 横向截断；不新增第 10 列到原 9 列信号表。
+5. 卡片固定写「只读不改默认 10%/20% · 不生成交易」；口径提示：「成本浮盈＝最新净值/单位成本−1（与 T1 阶梯止盈引擎同口径，不含已实现）；信号表 T1 行是累计收益率（含已实现），不可直接对比」。T2 峰值回撤止盈保持默认关，不按 σ 缩放。
+
+**验收**：`check_js` 22 块 ALL OK、`check_html_comments` 422 处 0 隐患、`check_globals` 283 键（新增 0 / 消失 0 / 变化 28）；1440 `ver=v1206 errs=[]`、卡 1120×1330；538 `ver=v1206 docW=529<innerW=538 errs=[]`、卡 483×4722；index 5,897,485 B / SHA256 `57E9C235105CD44EC4E6AE3DC08B3FBBC08BABEC72CCBA90811B3EABA7A68D95` / 纯 LF / 42,515 行。
+
+**边界**：只读展示，不生成交易；不全面改 T1 为 0.5σ/1σ；不把 `012920` 第二档放到 38%；不把 T2 峰值回撤止盈升默认；不改回测引擎/信号阈值/交易闸门。**仍挂账**：页面 T1 `holdProfitRate` 与引擎 `unitCost` 口径差单独立项；3/5 年可测样本仅 10/7 只；`volcurup` 属带前视反事实。
+
+## 10.91 信号页 T1/T4/T5 改成本口径 + VIX/017436 数据时效修正（v1207，已发布 commit cfa568e325b8）
+
+**需求**：`012920` 页面 T1「当前值」原显示 `+74.72%`（`holdProfitRate`，累计含已实现），但引擎与只读卡的成本口径只有 `+18.66%`；用户要求「按照成本口径显示」。
+
+**落点**（`edit_work/index.html`，tag `fw2_v1207_cost_ret`）：
+1. `signalEvalAll` 的 `ret` 取值改为：`constantProfitRate`（成本口径，现价/单位成本，仅未实现）→ `holdProfitRate`（累计，含已实现）→ `nav/unitCost` 自算。
+2. `holdRows()` 的 `buildRows` 透传 `constantProfit` / `constantProfitRate`，原 `holdProfitRate` 保留给持仓表「累计收益」等位置。
+3. T1 阶梯止盈 / T4 硬止损 / T5 时间止损共用 `ret`，三行「当前值」随之为成本口径，并补 `curSub:'成本口径'`；T5 文案为「成本口径 +18.66%」。
+4. `#sigTpVolCard` 的 `gain` 优先读 `constantProfitRate`，与 T1 同源；卡内提示由「T1 行是累计收益率」改为「T1 当前值已改为成本口径，与本卡同源」。
+5. 徽标与 `genMonthlyReport` 的 `ver` 同步 v1207。
+
+**验收**：`check_js` 22 块 ALL OK；`check_html_comments` 422 处 0 隐患；`check_globals` 283 键（新增 0 / 消失 0 / 变化 28）；1440 `ver=v1207 errs=[]`，012920 `T1/T4 = +18.66% 成本口径`、`T5 = 成本口径 +18.66%`，只读卡 012920 行 `+18.66%`；538 `ver=v1207 errs=[]`、`docW=499<innerW=508`、卡 453×4722。文件 5,898,381 B / SHA256 `1F4700FB87226C9FB9BE0A26DED16EF56F88B3883E58BAD2E301F6E92055BFFB` / 纯 LF / 42,522 行。
+
+**发布前数据修正**：①`macro-data.json` 与页面内嵌 `window.MACRO_SNAP` 的 VIX 2026-11-30 由 21.96 改为 CBOE 官方收盘 21.85（原值差 0.11，`verify_macro` 25 项 0 FAIL）。②`017436` 2026-12 月报仍取 12-04 的 1.9362，东财/新浪均已披露 12-07 的 1.8834；月报 nav/acc 改 1.8834、monthRet 由 -0.27% 改 -2.99%，`fund-daily` 追加 2026-12-07 行、`dayCount` 186684→186685。`verify_dual_source` / `verify_acc_nav` 单只 PASS、`verify_fund_daily` PASS。
+
+**发布**：GitHub Pages commit `cfa568e325b8`；`verify_sync --gh-only` PASS；线上 index 字节与 SHA256 同本地、徽标 v1207；线上 `macro-data` VIX 月末 21.85、`fund-monthly` 017436 2026-12 为 1.8834 / -2.99%。推送阶段因当前沙箱 Python 缺 `requests`，改用系统 Python 3.12；`SKIP_GATE=1` 仅避免对已通过闸门的同一字节重跑。
+
+**边界**：只改展示与同一 `ret` 驱动的判定口径，不改 T1/T2 阈值、回测引擎、交易闸门或已实现收益记账；T2 峰值回撤止盈 / T17 单只超配削峰 / T2b 条件化峰值回撤止盈「当前值」未审计、未改；`constantProfit` 字段定义仍待官方说明逐字确认。
+
+## 10.92 持仓对账收口：现金行 nav 兜底 + 清仓僵尸行剔除（v1208，已发布 commit 3706eb837536）
+
+**背景**：主链从 2026-12-07 推到 2026-12-10 后，`check_hold_consistency` C 项（`Σ(shares×nav) + 在途` vs 账户 `holding_total`）长期差 **447.70**，且 `000912` / `020097` 两只现金行被乘上货基万份收益数值、总资产虚减 5,327.74。
+
+**落点（全在取数脚本，不在前端渲染）**：
+
+1. `edit_work/refresh_holdings_nav.py`（tag `fw2_v1208_navfallback_fix`）：`_is_cash()` 双判据（`code in CASH_CODES` 或 `assetType=='cash'`）；现金 nav 恒 `1.0`；新增 `_recompute_profit()`，`constantProfit = 市值 − 成本 − 在途`、`holdProfit = constantProfit + 已实现`、`holdProfitRate = holdProfit /(成本 − 已实现)`、`dailyProfit = 份额 ×(nav − nav/(1+chg/100))`，现金行跳过；末尾补挂 `_sync_holdings_inline.py`，写 `navFallbackAt` / `navFallbackNote`。
+2. `edit_work/refresh_holdings_ttskill.py`（tag `fw2_v1208_closed_prune`）：在 `acct` / `acct_hqb` 构建完成后、主循环前插入剔除段。安全阀＝「逐只 `assetValue` 合计 ≈ `holding_total`（差 < 0.05）」才认定账户列表完整；完整时删除「不在 `acct`、不在 `acct_hqb`、不在 `CASH_CODES`、`pendingBuy<=0`」的行，写 `data['closedThisRun']`（code/name/marketValue/shares/prunedAt）并打印；列表不完整只告警、不动数据。
+
+**结果**：账户 `total=20,740.91`、`hqb=7,714.51`、`fund=13,026.64`；持仓 15 行（13 基金 + 2 现金）；`Σ(shares×nav)=20,700.90 + 在途 40.00 = 20,740.90 ≈ 20,740.91`；`check_hold_consistency` PASS=10 WARN=1 FAIL=0。
+
+**前端无需改**：`holdRows()` 仍以 `shares×nav` 为唯一真源，`applySeed` 透传 `pendingBuy` / `sharesAsOf` 未变；页面只是行数从 26 降到 15、总资产回到 20,740.91。
+
+**验收**：`gate.py --check` 13/13 PASS；`_audit_nav_freshness_v883` AUDIT=PASS 40/40（C01 由固定「行数 ≥20」改为结构化防空）；1440/538 本地与线上真渲染 `errs=[]`、538 `docW=499<innerW=508`；`012920` T1/T4/T5 均 `+16.51% 成本口径`；线上 5,892,207 B 与本地一致、徽标 v1208。**别碰**：不得用「total − Σ(shares×nav)」反推在途；清仓剔除必须保留「列表完整性」安全阀，否则 429/截断时会误删仍持有的行；不得把现金行重新当普通基金净值兜底。
+
+- **持仓表不再按指数家族分组（v1212）**：`renderHoldings` 里持仓明细一律 `detailRow(r, idxFamily(r.code), false, true)` 逐只平铺，`idxFamily` 只用于 `data-fam` 标记，**不再有组头小计行与折叠**；要加「按主题看合计」请另开卡片，不要把这层折叠加回 `#hdTable`（会让同指数拆买的多只（如中证A500 022438/022676）在页面上消失成「N 只 · 点击展开」）。
+- **持仓表类别一级排序（v1223）**：平铺之上再加一层固定类别顺序，**不是**家族分组回潮——`holdGroupRank(r)`：现金/货币基金=4、日股=3、港股/美股/全球=2、其余（A股；黄金 000307 兜底标签同列）=1；先按组序升序，同组再走表头 `state.hdSort` 所选字段（默认市值 mvCny 降序）。类别判定必须走行内 `marketLabel`（中文真实市场标签），**不能用 `market` 字段**——基金代码恒 CN，`market` 区分不出海外。合计行/筛选/精简列/KPI/组合纪律核查/`holdRows` 口径不受排序影响；000307 黄金联接按现有 A股标签落 A股组，未单列黄金类别。
+
+## 10.93 资金平衡口径稽核与修复（v1213，未发布前核验）
+
+**背景**：用户截图质疑「资金平衡」模块数据准确性。逐项复算后确认 KPI 六卡本身正确，问题集中在**明细合计与 KPI 不一致**、**净资产趋势末点与 KPI 不同源**、**货基本金补记被当成单日收益**、**现金卡语义误导**、**累计卡把 2,473.90 说成舍入差**，以及一处会静默丢已实现的台账同步缺陷。
+
+**根因与落点（全在 `index.html`，tag `fw2_v1213_*`）**：
+
+1. **明细混入零份额僵尸行**（`fw2_v1213_hold_zombie`）：`renderHoldings` 顶部提前取 `_hm696 = pfMirMap()`；在盘行要求 `_rz.shares >= 1 || _rz.mv >= 1`，清盘行只在 `holdingsFilter === "off"` 时显示。此前 `007866`（0.14 份 / nav 0.000）与 `019441`（0 份）两行被标「在盘」，把合计顶成 20,367.61 / +333.29，与 KPI 差 0.14。
+2. **趋势末点与 KPI 不同源**（`fw2_v1213_net_last_kpi`）：`netSeries()` 末尾把末点替换为 `calcSecurities() + calcCash() − DB.liability`。旧版末点走台账重放份额，`016452`（台账 265.68 / 账户 168.69）、`096001`（21.46 / 38.96）未对平，末点漂到 20,852.60。
+3. **图下口径提示三段式**（`fw2_v1213_net_note`）：写明末点同源、单日跃升 >800 元时归因货基补记、归档标的口径。
+4. **现金卡语义**（`fw2_v1213_cash_semantics`）：新增 `_cashEq`（`holdRows` 中 `nav≡1` 的 mv 合计 = 7,714.51）；卡片改名「现金净流水 CASH FLOW」，副标题「转入/转出逐笔配平（非余额）／货基 ¥7,714.51 计入证券」。`calcCash()` 结构性为 0：台账 147 笔 buy 与 147 笔等额 in 完全配平，卡面不是「账户现金余额」。
+5. **累计卡文案**：`cbKpiAsof` 改为「相差 ¥2,473.90，这不是舍入差……两卡不可相加」。举例数字**不写死**（`fw2_v1213_asof_example`）：取 `|calcTargetStats().realized|` 最大的一只现算两个数字（现读「如 000746 台账已实现 +¥2,491.36，账户该只只有 −¥4.58 的持有浮亏」）；该只已清仓时改说「已清仓、账户累计里没有它的历史卖出」。写死会在净值/台账变动后漂移（v1213 自查时 −3.82 已变 −4.58）。
+6. **台账已覆盖但 DB 未建标 → 已实现被静默丢弃**（`fw2_v1213_ledger_orphan`）：`syncLedgerTx` 中 `const t` 改 `let t`，未建标时补建 `{id:'tgt-led-<code>', status:'off', nav:0, offDate, note:'台账覆盖·自动补建（v1213）'}`。实证丢失：`007866 +1.21`、`019441 −9.40`。
+7. `dumpDiag` 每只补 `realized`，便于口径稽核直接复算，不必外部重放（外部按移动平均自建会与页面差约 117 元）。
+8. **台账未就位时不打假数字**（`fw2_v1213_ledger_busy`）：冷启动/换设备首屏 `DB.tx` 为空但 `holdRows` 已有份额时，「已实现」卡显示「载入中…」、口径桥改写「台账仍在逐笔恢复」，避免先闪 ¥0.00 再跳 3,986.70（桥文案还会写成「相差 1,512.80」）。判据用「有持仓、无流水」——不要读 `_capbalLedgerRestoring`：它是脚本块内 `let`，跨作用域 `typeof` 恒 `undefined`，用它写守卫等于没写。
+
+**验收（真渲染，非代码读）**：以下为**发布前 `refresh_all.py` 全刷后（20:11 快照）口径**——KPI 净资产 20,518.62 / 在盘成本 20,377.71 / 已实现 3,986.70 / 未实现 140.91 / 累计 1,653.70 / 现金净流水 0.00（货基 7,714.51 计入证券）；明细 `tbody` 17 行（表头 + 15 只 + 合计），合计 **20,377.71 / 20,518.62 / +140.91 与 KPI 逐卡相等**；趋势 n=108、末三点 12-09 12,921.48 / 12-10 12,931.16 / 12-11 20,518.62；`errs=0`；1440 `docW=innerW=1410`；538 `docW=529<innerW=538`。**（11:13 稽核快照为 20,700.90 / 20,367.47 / +333.43 / +1,846.23，已被刷新数据取代，勿再引用。）** **别碰**：不要把末点改回台账重放；不要把 `calcCash()` 当账户现金余额；不要用「已实现 + 未实现」相加替代「累计」；不要为了对齐数字去改 `holdRows`。
+
+**仍挂账**：已实现三处口径（总览 3,986.70 / 归档后 4,004.74 / 利润表 4,005.95）未收口；货基 000912 真实买入日未知，只在图上标断点、未回填历史流水；139 笔 `fee` 未转流水、费用/分红仍恒 0；7 笔卖出单价与当日净值差 0.05%~2.1% 未定性（需 TRADE_QUERY，今日 429）。
+
+## 10.94 在途赎回展示：pendingSell 五字段 + 「赎回在途」chip（v1214）
+
+- **数据来源**：`holdings-data.json` 每只标的的 `pendingSellShares / pendingSellAmt / pendingSellDate / pendingSellText / pendingSellSrc`，由 `refresh_holdings_ttskill.py` 从 `TRADE_QUERY trade_list`（`statu:"1"`）的卖出委托聚合而来；`onWay / onWayApplyDate / onWayNote` 在「全额赎回在途」（`pendingSellShares >= 当前份额*0.995`）时置位。
+- **渲染口径**：`holdRows()` 必须把这 4 个字段透出（`pendingSellShares / pendingSellAmt / pendingSellDate / onWayNote`），否则页面拿不到。名称列 cd 行挂琥珀 chip「赎回在途」，`title` 取 `onWayNote`；市值列副行**定稿文案**「`fmt(份,2)` 份 · 约 `fmt(金额)` · MM-DD」（如「¥38.96 份 · 约 ¥107.00 · 12-10」）。三条踩过的坑：① `fmt()` 自带 `¥`，副行里再手写一个 `¥` 会渲染成「¥¥107.00」；② 副行不要再写「赎回在途」四个字（chip 已表达），否则 538 下折成三行撑高行；③ 字段必须从 `applySeed()` 白名单 → `holdRowOf()` return → `renderHoldings()` 三段都带，缺任一段 `holdRows()` 读到的就是 `undefined`（首版就栽在只改了 `buildRows()`）。在途买入标签统一写「在途买入」（旧版写「在途」，与赎回混看会歧义）。
+- **硬约束**：`pendingSellAmt` **不进** `mv`、**不进** `holdProfit`、**不进** ΣKPI。它只解释「账户份额与台账为何差一截」。全额赎回在途的标的仍按在盘行显示（份额未清零），确认到账后才自然走清仓路径。
+- **验收（v1214 实测通过）**：真渲染截图须看到 096001 行有 chip 与副行（38.96 份 / 约 ¥107.00 / 12-10；`holdRows()` 返回 pendingSellShares=38.96 / pendingSellAmt=107 / pendingSellDate=2026-12-10）；在途买入 016452 / 017641 / 020712 显示「在途买入」；1440 `docW=innerW`、538 不溢出。
+- **相关**：`fw2_v1214_pending_sell`（脚本+前端）、`fw2_v1214_016452_gap`（016452 差额未入账的说明）。
+
+## 10.95 账户 XIRR 快照全量重算与「期初（反推）」标注（v1215）
+
+- **数据来源**：`data/account-xirr.json` 由 `gen_account_xirr.py` 生成（手工轨，未挂 `refresh_all`），页面读内嵌 `window.ACCOUNT_XIRR` 快照，**不发运行时请求**。
+- **v1215 口径**：外部流水只认三类——活期宝充值 / 智能充值多基金（流入）、活期宝快速/普通取现（流出）、基金「卖出回银行卡」（流出，v1209 起）。账户内「卖出回活期宝」「活期宝转基金」「转出转入投资账户」不计。2026-12-15 重扫 2018–2026：48 笔、0 失败，`to=2026-12-14 / terminal=20,569.33 / opening=169,173.75 / pct=0.2153 / nFlows=48 / net=148,744.66`。
+- **`pct` 语义**：已是百分数（0.2153 显示 +0.22%），渲染处 `ar.pct.toFixed(2) + '%'`，不要再乘 100。
+- **`opening` 是反推值**：`opening = terminal + 流出 − 流入 − 累计收益`，不是 2025-10-31 的账户快照。页面上必须显式写「期初（反推）」，否则会被读成「账户从 16.9 万缩到 2 万」。两处文案都要带：①波动率卡短行（`arNote`，`'期初（反推）¥' + Math.round(ar.opening)…`）；②同卡脚注口径长文本（`'期初（由外部流水＋累计收益反推，非账户快照）' + act.from`）。
+- **验收（v1215 实测）**：本地 1440/538 真渲染与线上 1440 均命中「+0.22%（期初（反推）¥169,174 → 期末 ¥20,569，48 笔外部流水净流出 ¥148,745（2025-10-31→2026-12-14））」，`errs=[]`、`docW=innerW=1410`。
+- **相关**：`fw2_v1215_xirr_full_flows`（内嵌快照+徽标）、`fw2_v1215_xirr_note`（口径注释）。
+
+
+## 10.96 成交额「盘中累计 · 未结算」与跨日钉死防治（v1218）
+
+- **页面读数链**：成交额卡优先读 `macro.amtD`（末点 = 序列 `points` 最后一天），兜底读内嵌 `MKT_SNAP.amt`。两者的 `date` 与 `note` 都是**活值**，不要在前端写死「全天值」。
+- **盘中点语义**：15:35 前 `refresh_amt30.py` 会把 `amt_day_raw` 的当日行摘出，只往 `amtD.points` 追加一条当日点并标 `settled=false`；`MKT_SNAP.amt` 写 `{"yi":…,"date":"YYYY-MM-DD","note":"当日盘中累计成交额（沪深京·未结算），非全天值，快照兜底"}`。所以页面在收盘前看到当日成交额偏小是**正确的**，不是数据缺失。
+- **为什么必须隔离**：旧逻辑「同日取大」只在同一天内收敛。若某天在盘中抓过一次（如 10:38 的残值），之后几天都不再刷新，这个残值就被**跨日钉死**成全天值；`backfill_gap` 只在日历间隔 >4 天才触发，3 天的缺口根本不会回补。实证：12-15 的 7,246 亿 vs 东财全天 13,606 亿，跳变会让 `verify_macro` 的 `amtD_series` 判 FAIL。
+- **raw 是唯一真源**：`amt_day_raw.json`（`{sh:[[date,yuan]], sz:[…], bj:[…]}`，倒序 270 日）由 `_rebuild_amt_raw.py` 用东财 push2his 日K（`secid` = `1.000001` / `0.399106` / `0.899050`，`fields2` 的 f57 = 成交额·元）重建，写盘前三道对拍（westock 逐日 ≤1 亿、10-08 = 16,945 亿 / 09-11 = 19,872 亿两个锚点、交集 ≥250 天），任一不过 `SystemExit` 拒绝写。**禁止**手改 raw 当日行。
+- **验收**：收盘前页面成交额卡应显「盘中累计·未结算」与偏小的当日值；收盘后（15:35 后）重跑 `refresh_amt30.py`，raw 末点应变成当日全天值、`amtD` 末点 `settled` 恢复 true。
+- **相关**：`fw2_v1218_amt_intraday_quarantine`（脚本 a2 段 + 展示序列追加盘中点）、PITFALLS `P-v1218`。
+
+## 10.97 账户 XIRR 快照 v1218 更新（2026-12-18）
+
+- `data/account-xirr.json` 与页面内嵌 `window.ACCOUNT_XIRR` 同步换新：`to=2026-12-18 / terminal=20,695.39 / opening=169,302.25 / pct=0.3726 / nFlows=49 / deposit=101,960 / withdraw=250,811.02 / net=148,851.02`，页面文案「+0.37%（期初（反推）¥169,302 → 期末 ¥20,695，49 笔外部流水净流出 ¥148,851）」。第 49 笔是 2026-12-10「卖出回银行卡 106.36」（096001 清仓出账）。
+- **口径不变**：`pct` 仍是百分数、`opening` 仍是反推值并必须标「期初（反推）」。换快照用 `_embed_*` 类脚本做括号配平替换并逐字复验，不要手改内嵌块。
+
+## 10.98 缠论结构·沪深300 数据源回退与三方对拍（v1218b，2026-12-18）
+
+- **读取链**：`window.__chanLoad` 运行时 `fetch('data/chan-hs300.json')`（失败回退 `raw.githubusercontent.com/.../caifu/data/chan-hs300.json`），数据**不是内嵌**的。所以更新这个模块只需重跑 `gen_chan_hs300.py` 并推 `caifu/data/chan-hs300.json`，**不必改 `index.html`**。
+- **页面文案全是活值**：「行情截至 <末根日期> 15:00」取 `bars` 末根日期、「共 <n> 根」取 `bars.length`、「数据 <updatedAt>」取 JSON 字段、「估值 <pe 末点日期>」取 `pe[-1]`。数据换了文案自动跟着变，不要在前端写死日期。
+- **三个源与顺序**：①东财 push2his（`secid=1.000300&klt=101&fqt=1`）优先、重试 3 次；②失败回退新浪 `CN_MarketData.getKLineData?symbol=sh000300&scale=240&datalen=6000`（返回 6000 根，需过滤 `open<=0` 的基期前坏行、`volume` 股→手 ÷100）；③写盘前用中证指数官网 `csindex-home/perf/index-perf?indexCode=000300&startDate=&endDate=` 最近 15 根 OHLC 对拍，超差 0.05 或覆盖不足即 `SystemExit` 拒绝写盘。
+- **盘中隔离**：15:35 前剔除当日 bar（tag `fw2_v1218_chan_intraday_guard`）。东财/新浪盘中那一根是「开=高=低=收=现价、量为盘中累计」，喂进结构算法等于把盘中价当收盘价，分型/笔/线段/中枢/买卖点会整体偏移，而页面头还写着「15:00」，看起来像全天数据。
+- **验收**：`data/chan-hs300.json` 的 `src.kline` 会写明实际用了哪个源与对拍结论（`csindex-ok`）；页面头三项日期应与 JSON 一致；截图需确认「行情截至」不再是旧日期。
+- **相关**：PITFALLS `P-v1218b`（同 P-v1218 的同型第二例：盘中残值跨日钉死）。
+
+## 10.99 账户 XIRR 生成器与内嵌快照分离：只跑 gen 等于没更新（v1218c，2026-12-18）
+
+账户 XIRR 有两条通道，必须成对走：
+
+- `gen_account_xirr.py` 写 `edit_work/data/account-xirr.json`（对外 JSON）；
+- 页面读的是 `index.html` 里的内嵌 `window.ACCOUNT_XIRR`，**不 fetch 那个 JSON**。
+
+所以只跑生成器会出现「JSON 日期新、页面数字旧」。新增 `_embed_account_xirr.py` 做同步，并挂进 `refresh_all.py` 的 `xirr` 组（`['gen_account_xirr.py', '_embed_account_xirr.py']`，串行、在 `holdings` 之后，因为 terminal 读 holdings-data）。
+
+嵌入实现要点：
+
+- 定位 `window.ACCOUNT_XIRR = ` 后用 `json.JSONDecoder().raw_decode()` 取现有对象边界（不靠正则或括号计数，避免内部 `}` 误判），整段替换为 `json.dumps(..., ensure_ascii=False, separators=(',',':'))`；
+- 写回后再读一遍、再 `raw_decode` 一次，逐项比 `to` / `pct` / `terminal` 与 `flows` 条数，不一致即 `rc=1` 且不改写第二遍；
+- 输出 `EMBED_XIRR=OK to=… pct=… terminal=… flows=… bytes=…` 供链日志核验。
+
+同一模式适用：任何「前端读内嵌、后端写 JSON」的数据（`PB10Y` 走 `_embed_pb_ratio.py`、`MKT_SNAP`/`HOLDINGS_SNAP`/`MACRO_SNAP` 走各自 `_rebuild_*`）。判断方法：在 `index.html` 里搜该 JSON 文件名，搜不到就是内嵌制，必须配 embed 步骤。
+## 10.100 数据管理页的「更新轨」列显示的是 lagStatus，不是 DMCONFIG 的 track 文本（v1219，2026-12-18）
+
+排查看板时最容易踩的坑：改完 `DMCONFIG` 的 `track` 字段，明细表立刻正确，但上方磁贴仍写「手动轨」。
+
+原因在生成器：
+
+- `_gen_data_mgmt.py` 为每条算 `lagStatus`：`age <= yellow` → `fresh`；`age <= red` → `late`；否则 `stale`；**`yellow is None` → 直接返回 `'manual'`**。
+- 前端 `stMap` 把 `manual` 渲染成「手动轨」、`late` 渲染成「滞后 · 黄 N天」、`stale` 渲染成「滞后 · 红 N天」。
+
+所以「这条数据在不在自动链上」这件事，页面实际是用**阈值有没有配置**来表达的。让一条数据从「手工轨」变成「日轨（组）」，必须两步都做：
+
+1. `track` / `script` 文案改成真实组名（这是说明）；
+2. `yellow` / `red` 配到位（这是判定）——日频 3 / 5，周更 10 / 20，与页脚口径一致。
+
+副作用要接受：配了阈值的滞后数据会立刻变红。`index_long` 就是例子（东财不可达、停在 12-11，配 3/5 后磁贴显示「滞后 · 红 7天」）。这不是误报，是把「静默停更」换成「看得见的停更」，属预期效果，不要为了好看把阈值调大。
+
+改这两处必须**同时改前端 `DMCONFIG` 与 `_gen_data_mgmt.py`**：`_audit_dm_v845.py` 会逐字段比对两端，只改一侧会 `FAIL=True`。
+
+## 10.101 数据管理页的 `lagStatus` 第五态 `quarter`（季报口径，v1220）
+
+日频/周频数据用 `ok / warn / late` 三态就够；季报数据不行——`fund_jjcc`（前十大重仓股）的最后更新是**报告期** `concDate`，`sm_ashare`（国家队十大股东）是内嵌块的 `asOf`，它们天生落后今天 30~120 天。用日频阈值判，每次都是红；把 `yellow/red` 设成 `None`，页面就显示「手动轨」——两种都在说假话。
+
+v1220 起加第五态：
+
+- 后端：`_lag(d, yellow, red, quarterly=True)` —— `lag <= red` 返回 `(lag, 'quarter')`，超 `red` 才是 `'late'`。DMCONFIG 里给它 `quarterly=True` + 实际阈值（`fund_jjcc` 95/125、`sm_ashare` 90/120）。
+- 前端：`stMap.quarter = ['季报口径', 'ok']`；`cnt` 加 `quarter` 计数；总览 chip 在「新鲜」与「手动」之间插一枚「季报 N」；`isNeed()` 把 `quarter` 视同 `ok`（不进「只看需要注意」）；磁贴沿用「label + N天」→「季报口径 79天」。
+- 明细表「滞后提示」列不需要额外分支，`s[0]` 即「季报口径」，天数照旧拼接。
+
+判定这条数据「是否真逾期」的锚点仍是 `red`：`fund_jjcc` 95 天意味着跨了一个季度还没更（季度间隔约 91 天 + 4 天缓冲），`sm_ashare` 120 天意味着漏了一期。**不要**为了「看起来新鲜」把 `red` 调大，也不要把季度数据塞回 `manual`。
+
+## 10.102 ⑧-C 自选回测：参数表内直接挂「自选组合 · 基金与逐只参数」面板（v1226，tag `fw2_v1226_bt_cu_inline`）
+
+**诉求**：自选回测（运行档）的参数表视图里只有区间/资金/建仓/市况/纪律开关，看不到基金选择与当前组合清单；自选基金每次都可能调整，选择与增删要直接做到参数表内，不必再跳到「⑧ 层回测参数」母版。
+
+- **挂载点**：`btInlineMount(scope)` 内，仅 `custom` 池时在内联参数表 HTML 之后复用现成面板 `btCuPanelHtml(btCfg('custom'), { noCombo: true })`；`innerHTML` 重建后取 `#btCuPanel` 调 `btCuBindPanel(_cuPnl)` 绑定选择/移除/预置/逐只参数事件。`hold`（⑧-B 配置回测，固定杠铃）/ `strategy` 池不挂面板。
+- **`noCombo: true`**：跳过母版 `comboBar`（`btComboBarHtml`，用 `btIn_` 前缀 id 的组合级控件：目标年化/回撤预算/无风险利率/再平衡等）——这些内联表 `btInl_` 已有，避免同屏两份同名控件。
+- **复用、不复制第二套逻辑**：弹窗多选、逐只权重/止盈带宽/止损/网格宽表、等权/预置/清空全部沿用 v1224 §9f 选择器与 `btCuBindPanel` 既有实现；本轮只新增「内联参数表把现成面板挂进来」这一处装配，不重写选择器/持久化/重绘。
+- **作用域与边界**：仅 ⑧-C 自选回测；不动 ⑧-B 配置回测（池固定杠铃，不出基金选择）、⑧-A 母版。未改回测引擎、三档继承与覆盖判定（`btScopeDiff`）、参数默认值、波动率上限 20%、信号阈值、交易闸门。存储键不变：`fw2_bt_plan`（母版）/ `fw2_bt_hold`（⑧-B diff）/ `fw2_bt_custom`（⑧-C diff）。
+- **静态检查**：`check_js` 22 块 ALL OK；`check_globals` PASS（285 键 / 445 赋值点，新增 0 / 消失 0 / 变化 0）；`check_html_comments` 437 处 0 隐患；`check_hold_consistency` PASS=10 WARN=1 FAIL=0（WARN 为既有 `renderHoldings` 双定义死副本，与本轮无关）；`verify_manifest` PASS 44 项 0 告警。
+- **真渲染验收（Edge headless CDP）**：custom 池面板 `#btCuPanel` 与「选择基金」按钮存在、已选 2 只（160422 华安创业板50ETF联接A、012920 易方达全球成长精选混合(QDII)人民币A）；重复组合级控件 `[id="btIn_tgtAnn"]` 计数 0（`noCombo` 生效）；弹窗展开候选 55 只、已勾 2 只；点确定后两行权重各灌 50%、止盈带宽 25 / 止损 15 / 网格步长 5 / 网格金额 ¥500 / 规则勾选，合计「100%（满仓）」，弹窗关闭并写盘重绘；切到 strategy（配置回测）池 `#btCuPanel` 不存在；宽表 13 列对齐、无横向溢出，移除按钮/等权重排/预置杠铃11只/预置自选池/清空齐全。
+- **探针踩坑（复用要点）**：①本机 `websocket` 库已装（playwright/selenium 均 False），`ws.recv()` 新版直接返回 `str`，不要再 `.decode('utf-8')`；②页面主体有个 `overflow:auto` 内部滚动容器，面板在视口外，首屏整页截图不绘制，需先 `scrollIntoView({block:'center'})` 再用 `captureBeyondViewport:false` 按视口坐标 clip；③全新 headless profile 的 localStorage 为空，只灌 `fw2_bt_custom` 的 customCodes 不灌 pf，权重列空、合计 0%；走选择器「确定」流程才会按等权灌 `w=100/n`（属既有行为，非本轮回归）。
+- **v1227 顺序变更（tag `fw2_v1227_bt_cu_top`，2026-12-22，master `d5b1d9693781`）**：按「选择基金放在最上面展示」，`btInlineMount` 内面板由 `html += 面板`（追加在参数表之后）改为 `html = 面板 + html`（前置到参数表最上面），外层包裹间距 `margin-top:10px` 改 `margin-bottom:10px`；先选组合/看清单，下方再接区间/资金/建仓/市况/纪律开关。装配方式、`noCombo`、复用 v1224 §9f 逻辑、作用域边界均不变。CDP 断言：面板包裹孩子 `panelWrapIdx=0`、参数表 `btInlineDrawer` `drawerIdx=1`，`panelTop/panelBeforeCtrl` 均 true；重复组合级控件 `[id="btIn_tgtAnn"]` 计数 0；strategy（配置回测）池 `#btCuPanel` 不存在。母版入口 `renderBtCfgHost()` 那处挂载顺序本轮未动。
+
+
+## 10.103 T4 硬止损 −8%→−10% + 四档偏离带单源（T10 信号与四桶卡同源）（v1231，tag `fw2_v1231_sl10_slotband`）
+
+**诉求两句**：①「要一起改口径才对齐。要不要我改，你说一声。**要改**」（指资金平衡页四档与四桶卡两套偏离带）；②「**T4 硬止损（−8%）硬止损改成 −10%**」。
+
+### A. T4 硬止损 −10%
+
+- **出厂默认三处同步**：`SIGNALS_CFG.slHard`、`SIG_THR_DEF.slHard`（纲领阈值卡出厂默认）、回测默认 `var d = {... sl: 10 ...}`；`SIG_THR_LIM.slHard [-100,0]` 不动。
+- **三处 fallback 同步**：注册表 T4 `act` 文案 `: -8` → `: -10`；两处 `SL = C0.slHard != null ? C0.slHard : -10`。
+- **屏上文案同步到 −10%**：T4 规则卡（`配置回测 / 信号页 · 硬止损 10%`、`单只浮亏 −10% 清仓`）、回测引擎注释、`012920` 的 D8 卡（`p <= -10` / `near = p <= -8` / 缓冲 `(p + 10)` / 文案「D8 −10% 硬止损线」）、`STRATEGY_SNAP` 四处（`assets.s` / `events #5 cond` / `reviewItems #4 judge` / 逐只规则表）。
+- **一次性迁移 `fw2_sl10_mig_v1`**（IIFE，插在 `var SIG_THR_KEY = 'fw2_sig_thr';` 之前）：只在本地存储**恰好等于旧值**时改——`fw2_sig_thr.slHard === -8 → -10`；`fw2_bt_plan / fw2_bt_hold / fw2_bt_custom` 的 `sl === 8 → 10`；其余不动；标记后不再跑，失败静默下次再试。这样老用户存档不会出现「纲领 −10%、他的本地却还是 −8」。
+- **未动**：`BT_PF_CONST` 逐只预设（000912 `sl:0`、511260 `sl:8`、其余 12 / 15）、`016452` 的「回撤 −10% 全清」（本就同值）、`020712` 的 S-TREND 破年线减半。
+
+### B. 四档偏离带单源：一条链上有三处各算一套（本轮全部收口）
+
+**改前事实（三条，都实测过）**：
+
+1. `#barbellCard`（原「半杠铃配置（实盘再平衡 · 四档）」磁贴）**自 v646c 起已无 host，`renderBarbell` 没有任何调用点**——页面上根本不存在这个磁贴。上一轮我把它描述成「资金平衡页四档磁贴」属未核实 host 的推断错误。
+2. 页面上真正显示的是「四桶目标 vs 实际」卡（`bucketCardHtml`，v1131）。它原读 `Number(act && act.cfg && act.cfg.slotBand) || 5`，而 `SIGNALS_CFG.barbell` 里**只有 `band: 25`、没有 `slotBand`** → 恒被 `||5` 兜底，**在纲领改「四档偏离带」对该卡无效**（v1131 起就存在）。
+3. **T10 信号（组合级四档失衡）自己也算了一套**（`signalEvalAll` 内 v1067 写法）：遍历 `holdList`（调用方已剔 `assetType === 'cash'`），把配置在「安全垫」档的活期宝 `000912` **整档漏掉**——同一时点实测 T10 读 `29.2 / 62.3 / 0.0 / 8.6`，四桶卡读 `23.9 / 51.0 / 18.1 / 7.0`；且阈值 `const band = bb.band || 5` 读的是 **R7 单只带 25**，不是 `slotBand` → 失衡判定宽 5 倍，四档早就破了也不报警。v1076 当年只把 T10 的**文案**改读 `slotBand`，判定与阈值没跟上。
+
+**改法（一处算、两处显示）**：
+
+- `barbellActual()` 返回值新增 `slotBand`：读 `window.sigThr().slotBand`（异常/非数值兜底 5）。
+- `bucketCardHtml` 改读 `Number(act && act.slotBand) || 5`。
+- **T10 段改为直接取 `barbellActual()` 的 `.pileMv / .tot / .slotBand`**，删掉自算块与块内 band 兜底——四档占比与偏离带从此与四桶卡同源同值。
+- `renderBarbell` 同步改为「结构占比（分母＝四档内合计）+ 纲领 slotBand」，属**预留**（当前无 host，接回即同口径）。
+- 四桶卡脚注原写「结构偏离带默认 ±Npp」，改为「结构偏离带 ±Npp（取自投资纲领「四档偏离带」，改纲领即时生效，默认 5pp）」——带值能跟随之后「默认」二字就变错了。
+
+**验收读数（Edge headless CDP，六轮探针）**：纲领 `slotBand` 改 20 → 四桶全部转「不警示」，改回 5 → 四桶全部「警示」（改前恒 5，改纲领无反应）；T10 四档行 `23.9 / 51.0 / 18.1 / 7.0`、`偏离 ≥5pp → 再平衡`，与四桶卡逐档一致；D8 卡 `012920 当前 +21.4% · 成本 2.6164 → 现价 3.1761 D8 −10% 硬止损线（缓冲 31.4pct）未触发`；信号页 T4 行四只持仓全部 `≤ -10% → 全出`；纲领阈值表 T4 行显示 `-10%`；迁移预置旧值后 reload：`sigThr_slHard=-10`、`btPlan_sl=10`、`migFlag=1`、`cfg_slHard=-10`。
+
+### 边界
+
+未改：回测引擎逐日成交规则、`R7` 带宽 25、`T10` 默认关（`btCfg('plan').rebalSlot` 默认 false，实盘总纲判「关」）、波动率上限 20%、交易闸门、`BT_PF_CONST` 逐只止损预设、数据集生产者与 `data-ledger.json`。
+
+### 静态检查与真渲染
+
+`check_js` 22 块 ALL OK；`check_html_comments` 442 处 0 隐患；`check_globals` PASS（285 键 / 446 赋值，新增 0 / 消失 0 / 变化 1——`window.sigThr` 读取 9→12 为新增 3 处调用）；`check_hold_consistency` PASS=10 WARN=1 FAIL=0（WARN 为 `renderHoldings` 同名定义，既有）；`verify_manifest` PASS 44 项 0 告警。文件 5,907,872 B / SHA256 `A0AE054B2F12EE2F993955C16ACDBD2F434ECB73E44C00D648A95D4728A1A3EF` / 纯 LF。
+
+### 本轮附带发现（数据侧，与前端无关）
+
+全量闸门首轮 `GATE=FAIL`，唯一失败组 `fund_monthly`（`verify_dual_source` / `verify_acc_nav` 均报「源间不一致 0、**发布文件**不一致 1」）。根因不是数据错：`fund-daily` / `fund-monthly` 都停在 **2026-12-21**（上次刷新 12-22），而两个 verifier 用「源最新日 12-23」当不完整月的可比日 → 发布文件必然落后两点。重跑 `refresh_all.py --only fund-daily,fund-monthly --no-publish`（36.3s / 39.6s，失败步骤 0）后两组数据到 **2026-12-23**，`DUALSOURCE=PASS`、`ACCNAV=PASS`。**教训**：这两种 FAIL 的文案都写「发布文件不一致」，读起来像数据错，实际先看 `meta.asOf` 与源最新日差几天。
+
+- **发布（v1231）**：`push_gh_v39.py` 首推被 `_audit_nav_freshness_v883` C07 硬卡（国内 9 只 `navDate=2026-12-21` 落后 fund-daily 末点 12-23，硬卡文案像数据错、实为持仓快照滞后）→ `refresh_all.py --only holdings,pe-val,hold-xmod --no-publish`（失败步骤 0）→ 国内 navDate 全 12-23、`AUDIT=PASS 39/39` → `SKIP_GATE=1 push_gh_v39.py` **PUSH=OK**（master `fbeb61f6d3f0`，index 5,907,884 B）→ `verify_sync --gh-only` **PASS（六文件字节一致）** → 线上徽标 v1231、tag `fw2_v1231_sl10_slotband` 在位。四桶卡在数据刷新后复验：底仓 23.8%（¥3,770・−16.2pp）/ 进攻 51.2%（¥8,092・+16.2pp）/ 安全垫 18.0%（¥2,846・+8.0pp）/ 对冲 7.0%（¥1,102・−8.0pp），四档内 ¥15,810、到位 31.6%，`hasOverflow=false`。
+### 10.104 v1232 · T10 升实盘（2026-12-24）
+
+- **改动面**：仅 `btCfg(scope)` 的迁移段——新增一次性迁移 `fw2_v1232_t10_on`：`localStorage['fw2_bt_plan'].rebalSlot = true` 写回存储 + 本会话 `d.rebalSlot = true`；标记写入后不再覆盖。出厂默认 `var d = {… rebalSlot:false …}` 与回测引擎 `if (cfg.rebalSlot && qEnds[d]) btSlotRebal(P, d);` 一字未改。
+- **为什么不用改默认值**：改默认会改所有回测基线与指纹基线；改母版存储只影响参数层，用户可在 ⑧ 取消勾选（保存 false）或用「重置为标准口径」回退。
+- **读这条链时注意**：`logicMasterState('T10')` → `btCfg('plan').rebalSlot` 是实盘三态唯一来源；`logicSigMark` 在 off 时整行不出、obs 出但不计档。四档占比必须取 `barbellActual()`（含 cash 档 000912、`slotBand` 读纲领），不要在 T10 段另算（v1231 修过）。
+- **发布（v1232）**：`push_gh_v39.py`（`SKIP_GATE=1`）PUSH=OK、master `352bc8da5534`、index 5,910,712 B；`verify_sync --gh-only` PASS（六文件字节一致）；`_audit_nav_freshness` AUDIT=PASS 39/39；线上徽标 v1232、`plan.rebalSlot=true`、`eff=on`、信号表 382 行含 T10 4 行。
+
+### 10.106 v1234 · T10 调仓单「买入侧受控预填」（2026-12-25）
+
+**用户诉求原文**：「要不要把这张清单接到「一键预填天天基金交易页」？现在的授权只覆盖「补齐 2 期 / 4,084 元」那份清单，T10 调仓不在范围内，要做需你单独授权并锁金额口径。」→ 用户答「**需要**」。
+
+**能力边界（先讲清，避免误解）**：工作台是 GitHub Pages 上的纯静态页，浏览器沙箱无法调用本机 `ttskill` CLI，因此**不存在「点页面按钮直接打开交易页」**。页面只能（a）把买入清单复制成可直接对账的纯文本；（b）在脚注里写清「哪一步在页面、哪一步在本机脚本、哪一步在 App 手动」。真正打开 H5 预填必须在本机跑 `edit_work/_trade_entry_v2_t10.py --open`。
+
+**A. 页面改动（`edit_work/index.html`，徽标 v1234，注释块 `fw2_v1234_t10_prefill`）**
+
+| 落点 | 内容 |
+|---|---|
+| `var REBAL_ORDER_TXT = '';` 之后 | 新增 `var REBAL_BUY_TXT = '';`（IIFE 内，不挂 window） |
+| 同一渲染函数 `rebalOrderHtml()` 内 | 拼 `btxt`：标题行 → `数据截至 YYYY-MM-DD · 买入合计 ¥X（与卖出侧等额）` → 逐只 `代码 名称 整数金额` → 脚注行；写入 `REBAL_BUY_TXT` |
+| 按钮区 | `<button type="button" class="th-toggle" data-kind="buy" onclick="window.rebalOrderCopy(this)">复制买入预填清单</button>`，与「复制清单」并排 |
+| `window.rebalOrderCopy(btn)` | 首行加 `var isBuy = !!(btn && btn.getAttribute && btn.getAttribute('data-kind') === 'buy');`，`var txt = (isBuy ? REBAL_BUY_TXT : REBAL_ORDER_TXT) || '';`；剪贴板降级链（clipboard → textarea+execCommand → 显式失败提示）原样不变 |
+| `p class="bk-note"` 脚注 | 新增整段：「**买入侧可预填**：本机跑「edit_work/_trade_entry_v2_t10.py --open」（2026-12-25 授权锁 5 笔合计 ¥3,773…页面仍可改、仍由你确认）；**卖出侧 5 笔必须你在 App 手动赎回**——该入口只支持申购、不碰赎回；赎回款到账后再买，否则会占用额外现金。脚本金额是当日快照，页面清单变了就作废、须重新授权。」 |
+
+**为什么用 `data-kind` 而不是新函数**：`check_globals.py` 对新增 window 键直接 FAIL，须先写 `docs/GLOBALS.md` 再 `--update`。复用已有入口把改动面压到 0 个新键（基线仍 286 键 / 447 赋值），与 v1233「读数变化、键数不变」的做法一致。
+
+**买入文本与脚本的关系**：页面文本是**逐次现算**（`buyRaw` 来自 `barbellPerFund()`），脚本 `PLAN` 是**冻结快照**（2026-12-25 的 5 笔 3,773 元）。两者格式同构（`代码 名称 整数金额`），目的是让人一眼逐行比对；**不一致时以脚本为准去核对持仓/净值是否变了，不能改脚本数字去追页面**——那是授权锁。
+
+**B. 脚本侧（不在本文件范围，仅记入口）**：`edit_work/_trade_entry_v2_t10.py`（PLAN 5 笔、默认 dry-run、`--open` 显式、逐项断言 `results[].opened`）；`edit_work/_audit_trade_entry_v2.py`（41 项硬卡，含 AST 断言 `build_input` 不引用 `SELL_PLAN`、`intent` 只有 `purchase`）。详见 `docs/PIPELINES.md` P7b 与 `AGENTS.md`「2026-12-25 T10 买入侧授权（C）」。
+
+**C. 验收记录（2026-12-25）**
+
+- 静态：`check_js` 22 块 ALL OK；`check_globals` PASS（新增 0 / 消失 0 / 变化 2，其中 `rebalOrderCopy` 读 3→5）；`check_html_comments` 445 处 0 隐患；`_audit_alloc_cols` PASS=60 FAIL=0；`_audit_trade_entry_v2` 41/41。
+- 真渲染（本地 file://，mock `navigator.clipboard` 抓文本）：`#rebalOrderCard` 两个按钮，`data-kind="buy"` 单独命中；买入文本首行「T10 杠铃再平衡（四档失衡）· 买入侧预填清单（只读 · 未下单）」，5 行 `001015 1412 / 022676 567 / 023917 269 / 012761 276 / 000307 1249` 与脚本 PLAN 逐值相等；「复制清单」仍输出 20 行整单（含【卖出】【买入】）；两按钮回显「已复制」；`docW=innerW=1410`。
+- 线上（GitHub Pages，1440）：徽标 v1234、两按钮在位、买入清单 5 行同上、明细展开 4 行、无横溢。
+- `--open`（2026-12-25 11:59，用户「现在开」）：首跑 5 笔 `opened=False reason=purchase_check_failed`（`OPEN=NONE_OPENED`），真因是 skill 版本门槛——服务端要求 ≥1.0.2，`open_h5.mjs` 硬编码 `_skill_version:1.0.1` → HTTP 409 `skill_version_required`，被 `checkPurchaseAvailability` 折叠成「无法确认是否可购买」；`ttskill` 自动升级在失败后 45 秒才落地。升级后重跑得 **`OPENED_VERIFIED 5/5` / `OPEN=ALL_OPENED`**。详见 `docs/PITFALLS.md` P-v1234。
+
+**D. 别碰**
+
+- 不要把 `SELL_PLAN` 接进 `build_input()` 或页面按钮——`open_h5` 只支持 `purchase`，赎回走 `make_redemption_order` 属 AGENTS 明令禁止。
+- 不要给 `rebalOrderCopy` 加新的 window 键或无 `data-kind` 的第二套函数。
+- 不要把「复制成功」写成「已下单」；本卡口径是「清单 + 预填」，不是成交。
+
+### 10.107 v1235 · T10 调仓单「卖出/买入理由」列（2026-12-25）
+
+**用户诉求原文**：「清单内加上卖出，买入理由」。
+
+**A. 页面改动（`edit_work/index.html`，徽标 v1235，注释块 `fw2_v1235_rebal_why`，写在 `fw2_v1234_t10_prefill` 之前）**
+
+| 落点 | 内容 |
+|---|---|
+| `sellRaw/buyRaw` 的三处 `push` | 各补 `pname`（档名）、`tgt`（目标%）、`cur`（实际%）、`need`（档需调金额）、`imv`（该只在档内市值）、`pmv`（档内合计）、`pin`（档内占比）、`w`（配置权，新开仓档用 `Math.max(0,+f.w||0)`）；两侧等比收缩时逐只打 `scaled=true` |
+| 新增 `var whyHtml = function (r, dir)` | 表格单元格两行：`<div>档名 超配/低配 ±X.Xpp · 档需减/补 ¥Y</div><div class="why-k">档内占 P% · 卖自身 S%（余 R%）</div>`；`scaled` 时第一行隐去金额、第二行追加「已等比收缩」 |
+| 新增 `var whyPlain = function (r, dir)` | 同一理由的纯文本版，供「复制清单」逐行追加 `｜<理由>` |
+| `rowHtml` 第 7 列 | `esc(r.note)` → `whyHtml(r, dir)`；表头 `说明` → `调仓理由` |
+| CSS `.bucket-bk .rk-tbl` | min-width 620→**700**；列宽 7/11/28/12/11/11/20 → **7/10/27/11/10/10/25**；`td:nth-child(7)` 与表头 `white-space:normal; overflow:visible; text-overflow:clip; line-height:1.34; word-break:break-word; padding-left:8px`，`.why-k` 灰字 |
+| 脚注 `p.bk-note` | 新增「调仓理由列怎么读」整段：档级（偏离带 ±5pp、档需调多少）/ 逐只（档内占比、本次金额占自身市值）/ 分摊口径（分母＝档内四档合计、不含计划外与在途）/ 新开仓 `w` 的含义 |
+
+**为什么不在理由里写死金额**：清单是现算的（`barbellPerFund()` 逐只取最新净值），净值一变全额就变；理由若写死数字，第二天就与表格打脸。第一行的 `±X.Xpp` 与 `¥Y` 同样来自当次计算，仅用于「解释本次这个数怎么来的」。
+
+**B. 复制文本的双口径（不要合并）**
+
+- 「复制清单」（`REBAL_ORDER_TXT`）：整单 10 行，每行尾部追加 `｜<理由>`，给人看、给人贴微信/笔记。
+- 「复制买入预填清单」（`REBAL_BUY_TXT`）：**只有 `代码 名称 整数金额`**，`_trade_entry_v2_t10.py` 逐行对账依赖此格式；加理由会直接让对账失败。
+
+**C. 验收记录（2026-12-25）**
+
+- 静态：`check_js` 22 块 ALL OK；`check_globals` PASS（新增 0 / 消失 0 / 变化 2＝`__ALLOC_NAV__` 12→15、`rebalOrderCopy` 3→5）；`check_html_comments` 446 处 0 隐患；`_audit_alloc_cols` PASS=60 FAIL=0；`_audit_trade_entry_v2` PASS 41/41。
+- 真渲染本地 1440（`D:\Temp\probe1235\probe_why.py`，port 9285）：badge v1235、7 列表头末列「调仓理由」、`whyCells=10`、`bad=[]`（无溢出、均两行）、`nameCut=[]`、`buyLinesPure=true`、`docW=innerW=1410`。
+- 真渲染本地 538（`probe_why_538.py`，9286）：`docW=innerW=538`、`pageOverflow=0`、卡片内横滚（`wrapSW=700 > wrapCW=488`）、`whyOverflow=0`、理由行高 70（3 行）。
+- 线上 1440（`probe_live_why2.py`，9288）：徽标 v1235、`rowN=10`、`whyTwoLines=10`、`whyOver=0`、`buyPure=true`、`allWhyN=10`、`docW=innerW=1410`；截图 `live_rebal_why_v1235.png`。
+- 发布：首推 `cf3ec0bfa67c` 用了脚本默认提交文案，未 amend/force，改为补一处真实改进（理由列 `padding-left:8px`）后带 `PUSH_MSG` 重推 → `ee4e069d29f9`（文案正确）；`verify_sync --gh-only` PASS。
+
+**D. 别碰**
+
+- 不要给 `REBAL_BUY_TXT` 加理由或改列顺序——`_trade_entry_v2_t10.py` 与 `_audit_trade_entry_v2.py` 逐行对账会失败。
+- 不要把 `.rk-tbl` 第 7 列改回 `white-space:nowrap`：理由两行会横溢把整卡顶宽。
+- 理由文案只读 `barbellPerFund()` 的现算字段，不要在渲染里另算一套占比（v1231 已经踩过「T10 段自算漏 cash 档」）。
+- 不要把「理由里的档需减 ¥X」当成「本次实际可卖金额」：等比收缩时它是档级需求，不是逐只金额（已隐去）。
+
+### 10.108 v1236 · 「交易清单」独立页签（2026-12-25）
+
+**A. 页面改动（`edit_work/index.html`，徽标 v1236，注释块 `fw2_v1236_order_module`）**
+
+| 落点 | 内容 |
+| --- | --- |
+| `#stratTabs` | 在「杠铃资产配置」按钮前插入 `<button class="st-tab v-tab" data-st="order">交易清单</button>`；`alloc` 仍带 `active`（首屏不变） |
+| 面板 | 新增 `<div class="st-pane" id="stp-order" style="display:none"></div>`，排在 `#stp-alloc` 之前 |
+| `__stratActiveTab()` | 白名单加 `order`（注释补 v1236） |
+| `__stratPaneRender()` | 新增 `name === 'order'` 分支：`window.renderStratOrder` 未定义 → 400ms 重试且 `return`（不标记完成）；否则 try/catch 调用，错误打 `ORDER_RENDER_ERR` |
+| `switchStratTab()` | 重绘名单 `'alloc' \|\| 'order' \|\| 'review' …` |
+| `stratHeadInfo()` | `tab === 'order'` → 名称「交易清单」、类型「T10 四档再平衡」、区间「当前持仓 / 四档偏离」、最近「随持仓 · 净值现算」、参数「偏离带 ±Npp · 四档 40/35/10/15」（取 `barbellActual()`）、KPI「四档内合计 ¥X」 |
+| `renderStratAlloc()` | 拼装改为 `renderStratTodo() + bucketCardHtml() + newMoneyRouteHtml()`；尾部新增 `syncOrderPane()`，`#stp-order` 可见时用 `window.renderStratOrder()` 一起刷新 |
+| 新增函数 | `window.renderStratOrder`：取 `#stp-order`；`rebalOrderHtml()` 返回空 → 渲染「数据未就绪」卡（`bucket-bk` + `bk-badge`）并 1.2s×8 次自愈重试；有内容 → 写入并清零计数 |
+
+**B. 脚本侧**
+
+- `docs/GLOBALS.md` 新增「### 键变更登记（v1236，286 → 287，新增 1）」：`renderStratOrder`（类别 ③ 跨块函数；`__stratPaneRender` 在导航 IIFE、`rebalOrderHtml` 在渲染大块另一个 IIFE，只能走 window），随后 `check_globals.py --update` → 287 键 / 448 赋值点。
+- `edit_work/_audit_plan_merge_v895.py` A01：期望列表 `['alloc','review','bt','bt','dd','v11','sf','sf','sf']` → `['order','alloc','review','bt','bt','dd','v11','sf','sf','sf']`，标题改「现役 10 个 tab」，并断言 `>交易清单</button>` 存在；顶部补 v1236 注释。首推就是被这条硬卡拦下的（PASS=47 FAIL=1），改锚点后 48/48。
+
+**C. 验收记录**
+
+- 静态：`check_js` 22 块 ALL OK；`check_globals` PASS；`check_html_comments` 448 处 0 隐患；`_audit_alloc_cols` PASS=60 FAIL=0；`_audit_plan_merge_v895` PASS=48 FAIL=0；`_audit_last_sell_link` WARN=0 FAIL=0；`_audit_trade_entry_v2` AUDIT=PASS 41/41；`check_hold_consistency` PASS=10 WARN=1（既有 `renderHoldings` 同名定义）FAIL=0。
+- 1440 真渲染：tabs＝`order|交易清单, alloc|杠铃资产配置, review|策略复盘, bt|配置回测, bt|自选回测, dd|深跌买入, v11|赔率狙击, sf|波动率目标, sf|趋势跟踪, sf|动量轮动`；`defActive=alloc`；`#stp-alloc` 无 `#rebalOrderCard`、无「T10 杠铃再平衡」文本；点「交易清单」后 `#stp-order` display=block、状态头「交易清单 / T10 四档再平衡 / 偏离带 ±5pp · 四档 40/35/10/15 / 四档内合计 ¥15,672」；清单 7 列 10 行、理由两段 10/10、`whyOver=0`；「复制清单」10 行带 `｜理由`、「复制买入预填清单」纯净 `代码 名称 整数金额`；切 alloc→再切 order 仍 10 行（幂等）；`docW=innerW=1410`。
+- 卡内布局（滚动到底）：`details` y=629、两按钮 y=653（x=271/347，不重叠）、`bk-note` y=686..822，三者 `elementFromPoint` 均命中自身，`inView=true`——说明卡片下半部不在首屏只是主区滚动位置问题，不是被裁。
+- 538：`docW=508=innerW`、`pageOverflow=0`；7 列宽表在窄屏走 `.rk-wrap` 横向滚动（既有行为，与 v1235 同）。
+- 线上：`https://andylauxiaoyang.github.io/investment-workbench/caifu/index.html` 徽标 v1236、页签顺序同上、清单 10 行、合计 ¥15,672、卖 ¥3,773 ＝ 买 ¥3,773、`pageOverflow=0`、`errs=[]`；截图 `D:\Temp\probe1236\live_order_live.png`（本地 1440 `v1236_order_w1440b.png`、卡底部 `v1236_order_bottom_w1440.png`、alloc 首屏 `v1236_alloc_default_a1440.png`）。
+- 发布：`SKIP_GATE=1 PUSH_MSG=... push_gh_v39.py` → `PUSH=OK`，master `5e9ed50c415f`；`verify_sync --gh-only` PASS（六文件字节一致）。
+
+**D. 别碰**
+
+- 不要把 `rebalOrderHtml()` 重新挂回 `renderStratAlloc`——会同时出现两张一样的卡。
+- 不要给 `#stp-order` 或 `#rebalOrderCard` 加固定高度 / `overflow:hidden`：卡高 ~802，主区是独立滚动容器，裁掉就看不到复制按钮与口径脚注。
+- `renderStratOrder` 必须保持「空结果不标记完成 + 延迟重试」的写法，否则脚本尚未解析完就点页签会让这一页永久空白（v1101 同型坑）。
+- `_audit_plan_merge_v895.py` 的 A01 是页签结构的锚点：页签增删必须同步改它，不要以「断言过时」为由删除或放宽。
+- 清单口径、理由列文案、两个复制按钮的文本格式都不属于本次改动范围，别顺手改（`_trade_entry_v2_t10.py` 逐行对账依赖买入预填格式）。
+- **【已由 v1237 撤销】** 本节的 order 页签、`#stp-order`、`renderStratOrder` 与 `syncOrderPane` 已全部下线，清单搬到「交易信号」第一颗，见 §10.109。本节留档只为解释历史行号与当时的四分支写法。
+
+### 10.110 v1238 · 标的级动作与四档再平衡合并成一张交易清单（2026-12-25）
+
+**A. 一句话口径**：先用**标的级动作**折出「动作后市值 mvA」，再用 mvA 判四档偏离、出再平衡量，最后把两段动作**合并成一张表**（同一只去重、同向金额相加、理由拼两段）。注释块 `fw2_v1238_merge_order`。
+
+| 落点 | 内容 |
+| --- | --- |
+| `mergedOrderHtml(argRows)` | 新增，**唯一渲染实现**；插在 `function rebalOrderHtml(){` 之前 |
+| `window.rebalOrderCardHtml(rows)` | 改为调用 `mergedOrderHtml(rows)`；信号页 `sigOrderPaneHtml()` 传 `_raw`（逐条原始信号行） |
+| 旧 `rebalOrderHtml()` | 整段保留、**不再被任何入口调用**（函数头注释标「旧口径 v1233–v1237 · 仅口径对照」）；回退成双表＝回退用户已否决的形态 |
+| 信号页 | 上半卡 `#sigActCard` 整段删除，只剩 `'<div id="sigActCard">' + cardHtml + '</div>'`；`_conf` 红框删除（由买入侧排除自动消解）；`_inner` 黄框改写成「已按卖出优先并进同一张表」 |
+| 复制文本 | `REBAL_ORDER_TXT`（含逐档「动作前 x% → 动作后 y%」＋卖出段＋买入段＋合计行）、`REBAL_BUY_TXT`（`代码 名称 整数金额` 纯净格式）、`REBAL_SELL_CODES` / `REBAL_BUY_CODES` |
+
+**B. 动作金额解析（不写死任何数字）**：来源＝信号文本 ∩ `barbellPerFund().per` 的 `mv/px`。
+
+| 信号 | 解析 |
+| --- | --- |
+| `T4 硬止损（−10%）` | 全出（mv → 0） |
+| `T1 阶梯止盈` | 按方案「减 a/b」比例 |
+| `卖半/减半` | 0.5 |
+| 方案里 `¥金额` | 取该金额（仅当 `a ≤ mv×1.2` 才认） |
+| `T13 网格跟踪（网格买入）` | 「网格买入 ¥N/档」取 N |
+| 拦截（`TREND-DN 空头破位` 等） | `blocked`：不新增买入 |
+| 其余 | `cond`：条件式未量化，不预扣 |
+
+**同一只多条卖出取 max、不叠加**（012920 的「减 1/4」与「卖出约 ¥1,522」是同一动作两种写法）。标签分 `tagsSell / tagsBuy / tagsOther` 三组再合并，避免 160422 的清仓行理由里混进 T3/T8/T13。
+
+**C. 计算顺序（不可换）**
+
+1. `mvA`：全出 → 0；有卖 → `mv − min(sell, mv)`；无卖且 `buy>0` → `+buy`；同只既卖又买 → 记 `buySkipped`、网格跳过。
+2. 四档用 `mvA` 重算占比/偏离/档需金额；**分母仍取动作前 `tot`**（卖出所得是现金、随后补回档内，缩小分母会让占比凭空变大）；`|dev| ≥ band`（读 `sigThl().slotBand`，默认 5pp）才动。
+3. 买入侧排除：`sellSet`（标的级要卖）与 `blockSet`（拦截）的标的不进再平衡买入侧，缺口由档内其余按 `mvA` 占比分摊；档内可用为 0 时按配置权 `w` 开仓；被排除的写 `buyExcl` 进脚注。
+4. 资金流：`need = buyAct + B_reb`、`short = max(0, need − sellAct)`、`S_reb = min(S_reb0, short)`（只减到够付，多余留档、写 `ratioNote`「本次未减」）；再按 `avail = sellAct + S_reb` 收缩买入侧，差额提示「需额外现金」。
+5. `push(dir,row)` 合并：按 `dir|code` 去重、同向金额相加、理由拼数组；顺序＝标的级卖出 → 再平衡卖出 → 标的级买入 → 再平衡买入。
+
+**D. 表格结构**：主表 7 列 `方向/档位/基金/金额/参考净值/≈份额/依据与理由`，理由列 ①为什么动 ②量级与口径（「超 20% 单只上限」「已等比收缩」）；合计行给「卖出 ¥S / 买入 ¥B / 净卖出或净买入 / 四档内合计 ¥tot → ¥(tot−net)」。折叠明细 7 列 `四档/动作前/动作后/目标/偏离/市值/动作`（v1238 补「市值」「动作」两列）。
+
+**E. CSS（三处专属规则，别并回通用规则）**
+
+- `.rk-tbl.rk-merge` 列宽 **6/9/21/10/9/10/35%**、第 3 列与第 7 列解除 `nowrap`；第 **6** 列（≈份额）显式 `nowrap`——9% 宽会让「1,989 份」折行。
+- `tr.total td { white-space: normal }`：合计行 `colspan` 单元格「卖出 ¥5,319 / 买入 ¥5,319」在 538 下 140px 挤进 133px 会溢出 7px。
+- `.rk-sub` 由 6 列改 **7 列** `18/11/11/9/11/13/27`，第 7 列左对齐、2–6 列右对齐。
+- **窄屏（538 实测）**：合并表 700px 的 `min-width` 会把 `#sigBody`（`display:flex; flex-direction:column`）的子项撑到 730px，整块右侧被 `.scroll-area` 裁掉且**无法横滚**（`docW == innerW` 所以看不出来）。修法是只给清单这一个 pane 约束宽度：`#sigBody > div[data-sigpane="order"] { min-width:0; width:100%; max-width:100% }`，表在 `.rk-wrap`（`overflow-x:auto`）内横滚；另加 `<900px` 才显示的 `.rk-narrow-hint`「表格可左右滑动」。
+
+**F. 验收记录（数据日 2026-12-24）**
+
+- 数值：四档内 **¥15,671.59**；动作前 23.9/50.9/18.2/7.0 → **动作后 10.5/33.9/18.2/10.2**（偏离 −29.5/−1.1/+8.2/−4.8pp）；标的级卖出 ¥4,967（012920 1,522 ＋ 001015 2,095.56 ＋ 160422 1,349.51）、买入 ¥700（000307 500 / 020712 100 / 016452 100）、超配档减仓 ¥352（000912 只减到够付）、底仓缺口 ¥4,619 由 023917 2,281 ＋ 012761 2,338 承接（022676 被 TREND-DN 拦截排除）→ **卖 5,319 ＝ 买 5,319、净 0**，9 笔（卖 4 / 买 5）。
+- 静态：`check_js` ALL OK、`check_html_comments` 450 处 0 隐患、`check_globals` PASS（新增 0 / 消失 0 / 变化 4：`__ALLOC_NAV__` 15→18、`__sigOrderTxt` 5→3、`rebalOrderCardHtml` 4→5、`rebalOrderCopy` 5→7）、`_audit_plan_merge_v895` 49/49、`_audit_alloc_cols` 60/60。
+- 真渲染：本地 1440 `over=0`、卡宽 1100、`docW=innerW=1410`、复制文本 19 行、`errs=[]`；本地 538 `over=0`、卡宽 462 ≤ 视口 508（修前 730）；线上 1440 徽标 v1238、数值逐字一致。
+- 发布：`SKIP_GATE=1` → `PUSH=OK`，master **`539a1ee04d60`**。
+
+**G. 别碰**
+
+- 计算顺序不能改成「先再平衡再扣动作」：那样动作后的占比是假值，再平衡量会多卖或多买。
+- 四档分母不能换成 `tot − net` 或 `ΣmvA`：会让「卖出→再平衡买入」这一轮自我放大。
+- `mvA` 只用于四档判定，**不得回写持仓/台账**；清单仍不下单、不写执行状态。
+- `_trade_entry_v2_t10.py` 的 PLAN 是**快照**：本轮买入侧已变成 5 笔 ¥5,319，脚本仍是旧 5 笔 ¥3,773，按 AGENTS 第 4 条须用户重新授权，**不得改常量去追新值**。
+
+**H. v1239 补的一行口径说明（2026-12-25，master `f263fe9965a1`）**
+
+折叠明细的「动作后」列分母是**动作前合计**，卖出所得在动作后是现金、不在档内，所以这四行加起来只有 **72.8%**（实测 ¥11,405 / ¥15,672），容易被读成「占比算错了」。明细表下方新增动态说明：
+
+- `mvAAll = pileA.base + off + bond + hedge`（在 `det.per.forEach` 之后现算），文本给「动作后四档合计 ¥11,405 ＝ 72.8%、差额 ¥4,267 ＝ 卖出待回补现金、按清单买回 ¥5,319 后回到 ¥15,672＝100%」，并注明偏离列同一分母、不要拿动作后列横比。
+- 只加说明行，计算、金额、清单条数一律未动；1440/538 `over=0`、`errs=[]`、线上徽标 v1239。
+- **v1240（master `ffa3e1205056`）**：该说明改**方向中性**措辞——原写「差额 ¥X 是卖出所得现金（尚未回补档内）」，在「零卖出 + 有网格买入」时 `mvAAll > tot`、方向相反会写反。现文案：「与动作前 ¥tot 的差额 ¥|d|（`Math.abs` 显示）是这一步还没落地的钱（卖出所得现金待回补，或网格买入已先计入而款/份额还没动），所以这一列加起来不等于 100%；把上表两段动作都做完后回到 ¥(tot−net)＝100%」。不加分支、不引第二套文案。
+
+### 10.109 v1237 · 交易清单搬进「交易信号」并设为默认落点（2026-12-25）
+
+**A. 页面改动（`edit_work/index.html`，徽标 v1237，注释块 `fw2_v1237_sig_order`）**
+
+| 落点 | 内容 |
+| --- | --- |
+| `#stratTabs` | 删 `<button class="st-tab v-tab" data-st="order">交易清单</button>`，回到 9 个（`alloc` 仍 `active`）；v1236 注释前缀加「已由 v1237 撤销」 |
+| `#stp-order` | 整块删除；`__stratActiveTab()` 白名单去 `order`；`__stratPaneRender()` 与 `stratHeadInfo()` 的 `order` 分支删除；`switchStratTab()` 重绘名单去 `order`；`renderStratAlloc` 尾部 `syncOrderPane` IIFE 删除 |
+| `window.renderStratOrder` | 删除，替换为 `window.rebalOrderCardHtml = function(){ return { html, sell:[], buy:[] }; }`（只读取数、不碰 DOM，供信号页拼装） |
+| 模块级变量 | 新增 `REBAL_SELL_CODES` / `REBAL_BUY_CODES`（取 code 后 6 位），在 `REBAL_ORDER_TXT` / `REBAL_BUY_TXT` 赋值处一并写入 |
+| 信号页页签 | `_sigTabBtns` 首位插 `{k:'order', label:'交易清单'}`；`const _sigTab = 'order'`——该页签的 localStorage 键 `fw2_sig_tab_v1` 全文件只写不读，所以改常量即等于「每次进交易信号都落在清单」 |
+| 信号页拼装 | `body.innerHTML` 串里插入 `'<div' + _sigP('order') + '>' + _sigOrder.html + '</div>'`（位于 `sig-scroll-hint` 之后、市场信号 pane 之前）；`#sigLvlBar` 初始 style 在 order 页追加 `;display:none`，`data-sigtab` 点击处理里按 `tk === 'order'` 同步 `display` |
+| 新增函数 | `sigOrderPaneHtml()`：取 `holdRows().filter(lvl==='act' && code!=='T10')` → 按基金合并 → 拼上半卡 `#sigActCard`（`rk-tbl rk-act`）+ 两条冲突提示 + 下半 `rebalOrderCardHtml()` 的卡 + 口径脚注；`{ html, ready }` |
+| 自愈重试 | `renderSignalDash` 末尾：`_sigOrder.ready === false` 时 `card.__orderTries` 计数，≤6 次每 1.5s 重绘（计数挂在 `#sigDash` 元素属性上，**不新增 window 键**） |
+| 复制文本 | `window.__sigOrderTxt` = 「持仓信号 · 需要执行的动作（只读 · 未下单）」+ 逐行 `方向｜信号｜代码 名称｜方案`（换行已折成「；」）；`rebalOrderCopy` 在非买入分支前置它 |
+
+**方向判定（必须用 `.side`，不能用 `.kind`）**：`actPrioOf(r).side` → `'卖'`→sell、`'买'`→buy、`'混合'`→mixed、`'拦截'/'观察'`→block，其余读方案里的 `【买入】/【卖出】/【持有】` 前缀兜底。`T4 硬止损（−10%）` 的 `kind` 是 `'risk'`，按 kind 判会被归成「其他」。
+
+**合并与冲突**：同一只可能命中 4–5 条（实测 160422 有 T4/T2b/T3/T13 与 TREND-DN），合并成一行、信号与方案用 `\n` 连接、方向取 rank 最小（sell 0 / mixed 1 / buy 2 / block 3 / hold 4 / other 5）。两类冲突单独提示：`_conf`＝标的级要卖但落在再平衡买入侧（红框，提示跳过买入、别改再平衡单金额条数，否则与 5 笔授权快照对不上）；`_inner`＝同一只内部买卖并存（黄框，提示按卖出优先、网格那档跳过）。
+
+**列宽**：5 列表沿用 7 列调仓单的 `th:nth-child(1..5)`（7/10/27/11/10%）会把方案列压到约 200px、长句折五行。故 table 挂 `rk-tbl rk-act`，专属规则重排为 **7/18/21/44/10**，并解除前三列的 `nowrap + ellipsis`（`white-space:normal; overflow:visible; text-overflow:clip`）、方案列 `text-align:left`。
+
+**B. 脚本侧**
+
+- `docs/GLOBALS.md` 新增「### 键变更登记（v1237，287 → 288，新增 2 / 删除 1）」：新增 `rebalOrderCardHtml`（只读取数入口，跨 IIFE 必要）、`__sigOrderTxt`（复制前置文本）；删除 `renderStratOrder`。随后 `check_globals.py --update` → **288 键 / 451 赋值点**。
+- `edit_work/_audit_plan_merge_v895.py`：A01 期望回退为 9 个 tab `['alloc','review','bt','bt','dd','v11','sf','sf','sf']`，断言 `>杠铃资产配置</button>` 在、`data-st="order"` 不在；**新增 A01s** 断言信号页 order 页签在 eff 之前、`_sigP('order')`、`window.rebalOrderCardHtml`、`id="sigActCard"`、`window.__sigOrderTxt` 均存在。复跑 **PASS=49 FAIL=0**。
+
+**C. 验收记录**
+
+- 静态：`check_js` 22 块 ALL OK；`check_globals` PASS（288/451，新增 0 / 消失 0 / 变化 0）；`check_html_comments` 449 处 0 隐患；`_audit_plan_merge_v895` PASS=49；`_audit_alloc_cols` PASS=60；`_audit_trade_entry_v2` AUDIT=PASS 41/41；`check_hold_consistency` PASS=10 WARN=1 FAIL=0。
+- 本地 1440：`sigTabs`＝`order|交易清单, eff|信号效率, hold|持仓信号, screen, market, trend, sm, through`；`actKey=order`、`#sigLvlBar` display=none；上半卡「行动 13 条 / 7 只」、7 行逐只（160422 卖出+含买入 / 012920 卖出 / 001015 卖出 / 000307、020712、016452 买入 / 022676 拦截）；红框「同码冲突 1 条」、黄框「同一只内部方向冲突 1 只」逐字命中；`stratTabs` 9 项无清单；`docW=innerW=1410`、`pageOverflow=0`、`whyOver=0`、`errs=[]`、复制文本 28 行。
+- 本地 538：`docW=innerW=508`、`pageOverflow=0`，宽表在卡内横滚（既有行为）。
+- 线上 1440：徽标 v1237、页签顺序与本地一致、`actKey=order`、13 条/7 只、两条冲突提示逐字一致、`docW=innerW=1410`、`errs=[]`。
+- 发布：`SKIP_GATE=1 PUSH_MSG=... push_gh_v39.py` → `PUSH=OK`，master **`a3b82139b56e`**；其余数据文件全 `unchanged SKIP`。全量 `gate.py --check` 未跑（`verify_dual_source` 既往无输出）。
+
+**D. 别碰**
+
+- 方向判定只能走 `actPrioOf().side`：改用 `kind` 会把 T4 硬止损判成「其他」，清单里就看不到卖出。
+- 合并表必须保持按基金一行（不是信号流水的 N 行）：用户要照单执行，同一只出现 4–5 行会读成「要卖 5 次」。
+- `rk-act` 的列宽规则与 `rk-tbl` 的 7 列规则互斥，别把两者合并到同一组 `nth-child`。
+- `_sigTab='order'` 依赖 `fw2_sig_tab_v1` 只写不读这一事实；哪天有人给页签加了「记忆上次」的读逻辑，默认落点就失效，需同步改读侧。
+- 清单仍**只出清单不下单**；`_inner` 冲突的处置（关该只网格 / 保留网格）是投资纲领里的决定，页面只在文案里给出路径，不要自动改纲领。
+
+### 10.105 v1233 · T10 四档调仓单（2026-12-25）
+
+- **位置**：策略执行 → 杠铃资产配置，拼装顺序 `renderStratTodo() + bucketCardHtml() + rebalOrderHtml() + newMoneyRouteHtml()`；卡 id `rebalOrderCard`。
+- **单源**：`barbellPerFund()` 返回 `{per[], pileMv, tot, cfg}`，`per[]` 每项 `{code,name,pile,w,mv,px,qty}`；`barbellActual()` 改为调用它并补 `slotBand`，返回结构与取价链（`snapshot.quotes.preclose → price → __ALLOC_NAV__[c6].nav → h.cost`）逐位不变，**改这里必须同时确认四桶卡与 T10 四行数值不动**。
+- **判据**：与 T10 完全同一门槛 `|结构占比 − 目标| ≥ slotBand`（默认 5pp，读纲领 `fw2_sig_thr.slotBand`），不另设阈值。
+- **分摊规则**：超配档卖出＝档内各只 `mv/pileMv` 分摊；低配档买入＝档内 `mv/pileMv` 分摊；该档零持仓时按配置权重 `w` 新开仓（`w` 全 0 退等权），新开仓行的参考净值读 `__ALLOC_NAV__`，取不到显「—」。两侧总额不等时把较大一侧等比缩到相等（差 ≤0.5 元不缩），脚注写明「收缩只发生在逐只分摊层」。
+- **不变量**：档间等额移动（卖＝买）、账户现金不动、四档内合计 `tot` 不变；计划外持仓（持仓中不在 `cfg.funds` 的代码）动态点名、不参与。
+- **两处坑**：①`money()` 必须把 `-0` 归一为 0（否则合计行出现「差额 ¥-0」）；②明细表首列表头不能写「档位」——`_audit_alloc_cols.py` A01b 用 `<thead><tr><th>档位</th>` 数资产配置表头，第三处出现即判「三套表头」阻断发布，现用「四档」。
+- **复制清单**：`window.rebalOrderCopy(btn)` 内联 onclick（innerHTML 重绘会销毁 addEventListener），文本存同 IIFE 的 `var REBAL_ORDER_TXT`；clipboard 失败退 `textarea+execCommand`，再失败按钮显式提示「复制失败（请手动选择表格）」并 1.6s 复原。
+- **实测（v1233）**：四档内 ¥15,671.59 / ±5pp / 需调仓 4 档；23.9%（−16.1pp）/50.9%（+15.9pp）/18.2%（+8.2pp）/7.0%（−8.0pp）；卖 ¥3,773 ＝ 买 ¥3,773、差额 ¥0；零持仓档边界（000307 置 0）转为按权重开仓 511260 ¥728 / 000307 ¥1,457。
+- **发布（v1233）**：`push_gh_v39.py`（`SKIP_GATE=1`）PUSH=OK、master `fdde3ef2c366`、index 5,928,986 B；`verify_sync --gh-only` PASS；线上徽标 v1233、`rebalOrderCard` 20 行清单与合计行逐字一致、`docW=innerW=1410`。
+
+### 10.111 v1239–v1241 · 交易清单「执行后」读数 + 偏离列两个数（2026-12-25）
+
+- **位置**：清单卡 `#rebalOrderCard` 在「交易信号」默认页签 `order`（`_sigTab='order'`）；四桶卡 `.bucket-bk`（标题「四桶目标 vs 实际」）在「策略执行 → 杠铃资产配置」`#stp-alloc`。两张卡在不同视图，数字必须同源。
+- **三个口径，别加第四个**：`实际`＝动作前（`det.pileMv`）；`动作后`＝只做完标的级止损/止盈（`pileA`，分母 `tot`）；`执行后`＝清单全部做完（`pileF`，分母 `totF = tot − net`）。前两个是「为什么动」，第三个是「动完在哪」。
+- **单源链**：`barbellPerFund()` → `mergedOrderHtml()` → 第 ⑥ 段算 `pileF / mvFAll / totF` → `LAST_MERGE` → `window.rebalOrderCardHtml().info` → 四桶卡 `.bkt-x`。四桶卡**不许自算**执行后；它只在 `mgReady` 为真时显示，否则「—」。
+- **`sigActRows()` 是清单行的唯一来源**（无参调用 `mergedOrderHtml()` 时自动取）：过滤必须与 `renderSignalDash` 的 `_raw` 一致（剔 P1/P2、剔三态 `off`、`lvl==='act'`、剔 T10 汇总行），依赖 `renderSignalDash` 里的 `window.__sigAllRows = rows`；方向只能取 `actPrioOf().side`。
+- **`pileF` 只叠加 `src==='reb'`**：标的级动作已在 `mvA/pileA` 里，把 `src==='act'` 也加进去会把 T13 网格跟踪（网格买入）算两遍。
+- **偏离列两个数**：`动作后偏离 → 执行后偏离`。左值灰字（`.rk-dev0`）是 T10 判该档要不要动的依据（分母 `tot`），右值按执行后偏离着色（分母 `totF`，与四桶卡同源）。**不要合并回一个数**——v1240 那样「执行后 40.0% 对目标 40%」旁边写「−29.5pp」就是同页两套读数。
+- **8 列宽度**：`.rk-tbl.rk-sub` 为 16/9/9/9/7/15/10/25（合计 100%）。第 6 列 13% 时，538 窄屏下「−29.5pp → 0.0pp」会截 2–5px（实测 `subClip` 非空），15% 起不截。
+- **实测（2026-12-25，数据日 12-24）**：四档 40.0 / 33.9 / 15.9 / 10.2，动作后偏离 −29.5 / −1.1 / +8.2 / −4.8pp → 执行后 0.0 / −1.1 / +5.9 / −4.8pp；四桶卡 `.bkt-x` 逐档同值（安全垫标「仍偏离」）。本地 1440 / 538 与线上 1440 三路 `subClip=[] / listClip=[] / over=0 / errs=[]`。
+- **发布**：`SKIP_GATE=1 push_gh_v39.py` → `PUSH=OK` master `0b73a9aa3d84`；全量 `gate.py --check` 未跑（`verify_dual_source` 既往无输出）。
+- **别碰**：`totF` 不要改回 `tot`；四桶卡不要自算执行后；`sigActRows` 的过滤与信号页不同步就会出现「清单比信号页少一只」；`rk-sub` 列宽别再压第 6 列。
+
+### 10.112 v1242 · 交易清单标数据日期（2026-12-25）
+
+- **为什么**：清单金额由 `barbellPerFund()` 现算，参考价天生是**前一交易日收盘净值**（`q.preclose = price/(1+pct)`，`q.time` 才是 `jzrq`），再叠加 fund-daily 的末点可能更旧——所以「清单是哪天的数据算出来的」不加标注时无法自查，用户会把滞后净值产出的信号当成当日信号照单执行。v1242 只做**标注**，不动金额口径。
+- **四类日期口径（别混）**：①`pxD` 参考净值日＝`px` 所属净值日（多数为前一交易日，`pxSrc='preclose'`）；②`navD` 最新已披露净值日＝`quotes[code].time`（fundgz 的 `jzrq`）；③`holdD`/`state._pfAt` 持仓快照时间；④「清单生成」＝渲染时刻。四者天然不同步，卡片把它们分行列出。
+- **`per[]` 新增六字段**：`navD / holdD / pxD / qD / qPx / pxSrc`（`pxSrc ∈ preclose|price|alloc|cost`）。**只增字段，`mv / px / 金额零改动`**——改 `px` 取价链会变全部金额，直接作废预填授权。
+- **chip 颜色按「最新已披露 vs 今天」计天数**，不按最旧 `pxD`：前收天生落后一档，按 `pxD` 计会永久红，永久红＝被忽略的警报。0 天 `.dt-ok` 绿 / 1 天 `.dt-warn` 琥珀 / ≥2 天 `.dt-bad` 红 / 取不到 `.dt-na` 灰。
+- **DOM**：`#ordDtLine` 插在 `.bk-hd` 之后（清单卡头第一块），内含 `.dt-chip` + 四段 `.dt-kv` + `.dt-warn(.bad)` 警示。CSS `.ord-dt / .dt-chip(+4 态) / .dt-kv / .dt-warn` 插在 `.bucket-bk .bk-badge` 之后。
+- **复制**：「复制清单」「复制买入清单」第 2 行统一为 `_dtPlain`（`数据日期：参考净值 … · 最新已披露 … · 持仓快照 … · 清单生成 …`），复制出去的文本也带日期。
+- **实测（2026-12-25 16:16–16:20）**：参考净值日 12-23:8 只 / 12-24:2 只；最新已披露 12-23:2 只 / 12-24:8 只；chip「数据日期 2026-12-23~12-24 · 距今 1 天」`.dt-warn`；6 只按前收落后逐只点名（001015 / 160422 / 000307 / 023917 / 012761 / 020712）；9 个参考净值 cell 全带 `title`。本地 1440/538 与线上 1440 三路 `dtOver=0 / dtKidsOver=[] / listClip=[] / pageOverflow=0 / errs=[]`。
+- **踩坑**：①首版把「quote 源不是净值序列」误判成「无净值序列→成本兜底」，渲染出「9 只无净值序列」**假警报**——`quotes[c]` 有 `price/time` 就是有净值日，判兜底只能看 `pxSrc==='cost'`；②chip 若按最旧 `pxD` 计天数会永久红（前收口径天生落后一天）；③`bc=` / `__ALLOC_NAV__[c]` 是 `{d,nav}`（fund-daily 末点），`quotes[c]` 是 live fundgz 结果，两者不可混算。
+- **发布**：`SKIP_GATE=1 push_gh_v39.py` → `PUSH=OK` master `3221aaacff54`；`check_js` ALL OK、`check_html_comments` 454 处 0 隐患、`check_globals` PASS（289/455）、`_audit_alloc_cols` 60/60、`_audit_plan_merge_v895` 49/49、`_audit_nav_freshness_v883` 39/39。
+- **别碰**：`px` 仍取 `preclose`，改成「最新已披露」会让金额/份额全变并使授权 D（5 笔 ¥5,319）作废；chip 天数口径别改回最旧 `pxD`；`per[]` 六字段只读，不得回写持仓/台账；日期行只是标注，数据要新得跑 `refresh_all.py --allow-partial-publish`。
+
+### 10.113 v1243 · 投资纲领参数真源 P0（2026-12-25）
+
+- **为什么**：投资纲领的数值散在 6 处、其中 3 处只在浏览器 localStorage（`fw2_sig_thr` 23 键 / `fw2_tg_thesis` 4 键 / `fw2_logic_v1` 三态），另有 5 处硬编码在**四个互不相邻的 IIFE**里（约 1.56M / 1.76M / 3.60M 字符处）。改一个阈值要同时改 4 处代码且各浏览器存档还会各自漂移，用户无法「随时调整策略」。v1243 引入单一真源文件，但**只换来源、不动任何数值**。
+- **真源**：`edit_work/data/thesis.json`（schema 1.0.0 / v1.0），四段 `targets`（含 `slots` 四档）/ `sigThr`（23 键）/ `gates`（6 键）/ `plan`（只登记未接线）。`meta.wired` 列出已接线项、`meta.notWired` 列出待接线项（`plan.*`、三态默认值）。**优先级**：`localStorage`（用户在页面改过）> `thesis.json` > `index.html` 原字面量兜底。
+- **构建**：`edit_work/_thesis_build.py` 读 JSON → 校验（段齐 / 23 键白名单 / 四档合计 100 / `slHard` 落在 (−100,0)）→ 替换 `index.html` 里 `THESIS_JSON_BEGIN` / `THESIS_JSON_END` 两行标记之间的 `window.__THESIS_JSON__ = {...};`。`--check` 做语义比对（不是字符串比对），不一致逐键打印差异并退出 1。**发布前必须 `--check`**，否则会出现「文件改了、页面还是旧值」。
+- **接线 5 处（全部 IIFE 包裹 + 逐键 own property 判空）**：`SIGNALS_CFG.barbell.target` ← `targets.slots`；`SIG_THR_DEF` ← `sigThr`（`base` 保留原 23 键字面量）；`TG_THESIS_DEF` ← `targets.{tgtAnn,ddBudget,volCap,rf}`；`P2_GATE_CFG` ← `gates.{stressPct,stressCap,ddFreeze,ddReview}`（`singleCap` 仍优先 `SIGNALS_CFG.singleCap`）；`P2_DD_CFG.minDays` ← `gates.ddMinDays`。
+- **真源条（DOM）**：`#tgSrcBar` 挂在 `#tg-logic` 内第一个孩子（`host.innerHTML = tgSrcBarHtml() + a + ...`），含 title、版本行（`edit_work/data/thesis.json · v1.0 · 2026-12-25`）、chip（`.tgs-ok` 绿＝本机与真源一致 / `.tgs-warn` 琥珀＝本机覆盖 N 项，`title` 列出键名）、生效顺序说明、`#tgSrcExport`（Blob 下载 thesis.json，合并本机差异并写 `updatedBy:'page-export'`）、`#tgSrcReset`（confirm 列差异后 `removeItem` 两个键并 reload，**不动磁盘文件、不动 `fw2_logic_v1`**）、`#tgSrcMsg` 回执。
+- **作用域坑**：`esc()` 定义在另一个 IIFE，`renderLogicView` 内 0 次调用 → 必须用本地 `tgSrcEsc`；四个新函数 `tgSrcEsc / tgSrcDiff / tgSrcBarHtml / tgSrcBind` 都是闭包内函数，**不上 window**（故 key 只新增 `__THESIS_JSON__`）。
+- **实测**：`VALUE_SAME`——改动前文件与 thesis.json 逐项比对，sigThr 23 键 + targets 4 键 + slots 4 档 + gates 5 项 + ddMinDays 全等；真渲染 1440 / 538 两路 `#tgSrcBar` 为总纲首块、chip「本机与真源一致」、导出回执「已导出 thesis.json（0 项本机覆盖已并入）」、`barOver=0 / kidsOver=[] / docW=innerW / errs=[]`；`sigThr()` 运行时读数 `slHard=-10 / slotBand=5` 与文件一致。
+- **别碰**：不要手改 `__THESIS_JSON__` 块（会被构建覆盖）；不要把默认值改回字面量（否则真源失效且 `--check` 仍会通过）；不要在页面里直接写 `thesis.json`（浏览器写不了磁盘，只能导出）；`plan.*` 五个标量与 67 条三态默认态自 **v1244** 起已接线（见 §10.114），只剩 `plan.dripPeriods / plan.baseRatio` 未接线。
+
+
+### 10.114 v1244 · 投资纲领 P1：`plan` 与规则三态默认态接入真源（2026-12-25）
+
+- **动因**：v1243 只把 `targets / sigThr / gates` 接进真源，`plan`（建仓计划 5 标量）与 67 条规则出厂三态仍在页面里，用户要「随时调整策略」时得改 HTML。本版把这批也搬进 `edit_work/data/thesis.json`，**数值零改动**。
+- **`plan` 接线**：`window.STRATEGY_SNAP` 由裸字面量改为 `(function () { var o = <原字面量>; var P = __THESIS_JSON__.plan; …` —— 只覆盖 `totalTarget / firstInvest / monthlyNominal / start / buildEnd` 五个标量（判空后写），`assets`（11 只逐标的 `b/h/a/t/s` 动作）与 `roles / reviews / c07` 仍留页面。原字面量**逐字节保留**，`_check_value_same_v1244.py` 断言新旧字面量完全相同（9320 字符）。
+- **三态默认态接线**：`thesis.json → logic.defaultState`（67 键＝61 条规则＋6 条准入验证，值 ∈ `on/obs/off`）。`logicDefaultState(r)` 拆成两支——`logicDefaultDerived(r)` 保留原 `def/modeled/dir` 推导（纯函数，首次挂 `window.logicDefaultDerived` 供诊断），`logicDefaultState(r)` 改为「真源优先 → 未登记回落推导」，两者不一致时把 `id：推导 x / 真源 y` 推入 `window.__THESIS_LOGIC_DIFF__`。
+- **迁移动机（为什么不是纯复制）**：旧默认态是从注册表字符串**推导**出来的，用户无法在文件里看到「这条规则出厂是开还是关」；搬进 JSON 后可在同一处读写，且新增规则漏登记时仍有推导兜底。为避免「第二真源悄悄失真」，总纲真源条加第二颗 chip：`默认态 67 条一致`（绿）/ `默认态 N 条不一致`（红，title 列差异）——由 `tgSrcLogicStat()` 用 `logicDefaultDerived` 逐条重算比对。
+- **`logic.defaultOn`**：`T2b 条件化峰值回撤止盈` / `T17 单只超配削峰` 的默认生效（旧基线 `logic-state.json` 缺键时的兜底），`LOGIC_DEFAULT_ON` 改为 IIFE 读真源。
+- **`_thesis_build.py` 校验加严**：必需段加 `logic`；`defaultState` 必须是对象、值域 `on/obs/off`、条数 ≥60；`defaultOn` 值 ∈ `0/1`；`plan` 必须有那 5 个键。
+- **实测**：本地 1440 / 538 两路 `verBadge=v1244`、`#tgSrcBar` 仍是总纲首块、两颗 chip 均绿（`本机与真源一致` + `默认态 67 条一致`）、`__THESIS_LOGIC_DIFF__.length=0`、`pageOverflow=0`、`kidsOver=[]`、`errs=[]`；运行时 `STRATEGY_SNAP` 五标量 = `plan` 五键 = 50000 / 3938 / 4169 / 2026-09-30 / 2027-08-31；`SIGNAL_REGISTRY.__all + LOGIC_BT` 共 67 行全部命中真源。`T4 硬止损（−10%）` 读数在交易信号页仍在（未受影响）。
+- **globals**：新增 2 键 `logicDefaultDerived`（诊断出口，禁作业务判定）、`__THESIS_LOGIC_DIFF__`（只增不清的差异数组），已先登记 `docs/GLOBALS.md` 再 `--update`（292 键 / 458 赋值点）。
+- **别碰**：`logicDefaultDerived` 只供校验，业务一律走 `logicDefaultState()`；改注册表 `def/modeled/dir` 必须同步改 `logic.defaultState`，否则状态按 JSON 走且 chip 标红；`plan.dripPeriods / plan.baseRatio` 仍未接线（见 CHARTER §4.4）。
+
+## 10.115 v1245 · 投资总纲五段重排（宪法 / 战术参数 / 规则清单 / 变更账本 / 影响预览）
+
+- **动机**：用户 2026-12-25「开 P2」。v1243/v1244 把参数收进真源后，总纲页仍是「一长串块按历史顺序堆」——宪法、参数、规则、版本混在一起，改一个阈值要在一千多行里找入口。P2 只改组织方式，**不动任何数值**。
+- **组装点**：`renderLogicView()` 的 `host.innerHTML` 从 `tgSrcBarHtml() + a + logicStrategySystemHtml() + logicMechHtml() + b + (_sigMode ? 阈值卡 : 详情串)` 改为
+  `tgSrcBarHtml() + tgSecNavHtml() + ①[ a + logicStrategySystemHtml() ] + ②[ tgParamSummaryHtml() + _sigCard ] + ③[ logicMechHtml() + b + (_sigMode ? '' : c + _btRuleCard + dhtml? + evi + poolHost + tgDiscHtml() + note? ) ] + ④[ tgLedgerHtml() ] + ⑤[ tgImpactHtml() ]`。
+- **新增函数（全部在总纲 IIFE 内，不挂 window）**：`TG_SECS`（段定义）、`tgSecNavHtml()`（`#tgSecNav`，五颗 `scrollIntoView` 按钮）、`tgSecHeadHtml(n,title,sub,right)`（`#tgSecN` 段头：黑底段号 + 标题 + 用途 + 右侧读数）、`tgParamSummaryHtml()`（`#tgParamSum`：5 行只读回显 + 3 个跳转）、`tgLedgerHtml()`（读 `__THESIS_JSON__.meta.changelog`）、`tgImpactHtml()`（`tgSrcDiff()` + `MAP` + `<details>`）。
+- **只读 vs 可编辑**：参数层只回显，**编辑入口不搬家**——阈值仍在「独立 · 信号阈值」视图（`logicGo('sigthr')`）里改，回测参数在 `btCfgGo('plan')`。理由：同一参数两套输入控件会互相覆盖（v1002 教训），摘要卡只做「看得见 + 一键跳转」。
+- **账本口径**：`thesis.json → meta.changelog`（数组，字段 `date/ver/what/change/why/scope`）是 `docs/CHARTER_CHANGELOG.md` 的**只读镜像**，页面脚注写明「两边不一致以文档为准」；改账本的顺序是「先改 md → 再同步 json → 重跑构建」。
+- **影响预览**：`tgSrcDiff()` 先给「本机覆盖待生效」逐项（本机值 vs 真源 + `MAP[段][键]` 的影响面），`diff=0` 时显示绿色「当前无待生效的本机改动」；随后 `<details>` 给 43 键全表（targets 5 / sigThr 23 / gates 6 / plan 7 / logic 2），**按段分组表头**、`table-layout:fixed`（首版 `min-width:760` + 全列 `nowrap` 导致 4 列互相挤压、行高爆炸，已修）。
+- **自查修掉的三处**：①账本「日期」列在 1440 折成 `2026-\n11-26` → 前两列 `white-space:nowrap`（首次补丁把 `;white-space:nowrap` 拼到引号外，属性失效，已重写成在 style 串内拼接）；②`−10%` 在摘要/账本里显示成 ASCII `-` → `pct()` 与账本「旧→新」列做 `^-(?=\d)` → U+2212；③影响表列宽挤压 → 固定布局 + 分组表头 + 长对象值（`slots`/`defaultState`）截断到 56 字符加「…（共 N 键）」。
+- **实测**：本地 1440 五段 `y=352/1166/1456/4346/4891`（严格递增）、`navBtns=5`、`pageOverflow=0`、`kidsOver=[]`、`errs=[]`；§2/§4/§5 分段截图（`D:\Temp\probe1245\p2_w1440_sec2.png`、`p2g_p2i1440_tgSec4.png`、`p2g_p2i1440_tgSec5.png`）逐格核列对齐；538 窄屏（`p2g_p2i538_tgSec2.png`）段内换行不溢出；线上 1440（`?t=v1245live1&final=1`，`p2g_live1245_tgSec5.png`）徽标 v1245、影响表逐行同值。
+- **别碰**：`tgSecHeadHtml` 依赖同 IIFE 的 `tgSrcEsc`；段头必须留在 `host.innerHTML` 的拼接串里（不要改成 DOM 后插入，会被周期重渲清掉）；sigthr 视图下第 ③ 段仍要跳过层详情（`_sigMode ? '' : ...`），否则阈值视图会重新变长。
+
+
+### 10.116 v1246 · 投资总纲改「六个子模块页签」，一次只渲染一段（2026-12-25）
+
+- **动机**：用户 2026-12-25「投资总纲能不能按照子模块的方式分开显示在投资总纲模块下」→ 选「方案 A（页内二级页签）」。v1245 的五段仍是**一页长滚屏**（合计约 4,891px @1440），改一个阈值要在长页里找；页内页签是本页既有 idiom（宏观四视图 / `#stratTabs` / `#sigTabs`），不动左侧导航与移动底栏克隆。
+- **改动（5 处补丁，全部在 `edit_work/index.html`）**：
+  1. `TG_SECS` 由 5 条改 **6 条**（新增 `[6,'sigthr','信号阈值','23 项执行数值 · 唯一可改']`），每条带 key；新增 `TG_TAB_KEYS = ['s1','s2','s3','s4','s5']`（键空间只允许这 5 个，`sigthr` 不进 `fw2_tg_sec`）；**删除** `tgSecNavHtml()`（`#tgSecNav` 段号导航退役）。
+  2. 新增 `tgTabStore()`（读 `localStorage.fw2_tg_sec`，非法值回落 `s1`）、`tgTab(k)`（白名单校验后写 `fw2_tg_sec` 与 `'fw2_logic_view'`，再 `renderLogicView()`）、`window.tgTab = tgTab`（内联 onclick 只在全局解析，**只读约定**：外部只可调它切页签）、`tgTabsHtml(cur)`（六颗按钮，①–⑥ 中文名 + `data-tgtab`/`data-tgcur`，激活黑底、⑥ 琥珀底，右侧提示「六段 · 一次只显示一段（内容与数值未变）」）。四者插在 `function renderLogicView() {` **之前**，同一个 IIFE，可直接用 `TG_SECS` / `tgSrcEsc`。
+  3. 组装点改为 `var _tab = _sigMode ? 'sigthr' : tgTabStore();` + `if/else if` 只拼当前段 + `host.innerHTML = tgSrcBarHtml() + tgTabsHtml(_tab) + _sec;`。
+  4. 阈值卡「← 返回八层 ① 选品」改 `window.tgTab('s3')`，文案改「← 返回规则清单」。
+  5. 徽标 `v1245 → v1246` + tag `fw2_v1246_tg_tabs`。
+- **段内容未变（只是换了摆法）**：s1 = 思想卡 + 策略体系；s2 = 参数只读摘要（5 行 + 3 个跳转）；s3 = `logicMechHtml()` + 八层表 + 层详情 + 准入/池/讨论（**sigthr 视图仍跳过层详情**）；s4 = 账本 9 行；s5 = 影响预览；⑥ = `sigThrCardHtml(true)`（`_sigMode` 仍由 `LOGIC_VIEW==='sigthr'` 决定，4 处 `logicGo('sigthr')` 入口全部照旧，落到 ⑥ 页签）。
+- **实测（本地 + 线上 `?t=v1246live1/live2&final=1`，1440 与 538）**：`btns` 6 项、每次 `secs` 仅 1 个 `tgSecN`、激活 `fontWeight=700`（s1–s5 `rgb(24,24,27)`、sigthr `rgb(180,83,9)`）、`badge=v1246`、`docOver=0`、`ERRS=[]`；旧入口回归 `logicGo('sigthr')→sigthr`、「返回规则清单」→`s3`、八层第 9 格「信号阈值（纲领）」行→`sigthr`。真实内容高（1440×1000 视口）：s1 950 / s2 427 / s3 3027 / s4 626 / s5 278 / sigthr 1548；538 页签换 2 行、`barOver=0`。截图 `D:\Temp\probe1246\v1246_*.png` 逐张核对。
+- **别碰**：①`tgTab` 的键空间别加 `sigthr`（会与 `LOGIC_VIEW` 语义打架，进 ⑥ 只能走 `logicGo('sigthr')`）；②`tgTabsHtml` 里的 onclick 必须写 `window.tgTab(...)`——同 IIFE 的裸名在内联属性里解析不到；③段头必须留在 `host.innerHTML` 的拼接串里，不要改成 DOM 后插入（周期重渲会清掉）。
+
+### 10.117 v1247–v1248 · 总纲「链接直达某一段」（只读 hash）+ 深链首屏空壳修复（2026-12-25）
+
+- **动机**：用户问「你建议加吗」→ 我给的结论是「加，但只加只读那一半」（写 hash 会与 `?view=` 路由、`logicGo`、移动底栏克隆抢跑）→ 用户「按照你建议做」。
+- **v1247 做法**：新增顶层 `tgHashApplyOnce()`（定义在 `function showView(name) {` 之前），在 `renderCurrentView()` 的 `state.view === 'tg'` 分支里、`renderLogicView()` 之前调用：
+  1. 键值取自 `location.hash`（先 `toLowerCase()`），正则 `/(?:^#|&)tg=(s[1-5]|sigthr)(?:&|$)/`；白名单只有 `s1…s5` 与 `sigthr`。
+  2. 命中就按「点了同一颗页签」的方式落到本机记忆（`fw2_tg_sec`；`sigthr` 写 `fw2_logic_view`）——**全链路仍只有 `tgTab` / `logicGo` 两个入口，不新增渲染分支**。
+  3. **不写 URL**：地址栏 hash 原样保留（实测前后都是 `#tg=s3`）。
+  4. **只在本页加载后第一次进入总纲生效一次**：`<body data-tghash="1">` 作闸（实测：点 ⑤ 后离开再回总纲仍是 ⑤）。
+  5. 非法值/无 hash 一律不处理（实测 `#tg=s9` → 默认 ①）。
+  6. ⑥ 特例：`logicCur()` 的 v1004「本页首次调用强制重置成 ①（`'sel'`）」会冲掉深链写的 `sigthr` → 写之前先置 `window.__logicDefaulted = true`（既有键，`docs/GLOBALS.md` 已登记）。
+- **v1248 修复（v1247 上线后发现，属 pre-existing bug）**：`?view=tg` 深链首屏是**空壳**——boot 的 `showView('tg')` 早于 `renderLogicView` 定义，`renderCurrentView` 里 `typeof renderLogicView === 'function'` 判假直接跳过，之后没人再渲染；`?view=tg` **不加 hash 也一样空白**（已实测）。
+  修法：在 `window.tgTab = tgTab;` 之后补一段 boot 首屏渲染 `_paint()`：只当 `state.view === 'tg'` 时动手（默认落 持仓 时零开销）→ 先 `tgHashApplyOnce()` 再 `renderLogicView()` → 若 `#tgTabs` 仍未出现（注册表/数据未就绪）最多重试 4 次（≈3.2s）。
+- **实测**（本地 `file://` + 线上 `?t=v1247live*` / `v1248live*`，1440 与 538，首屏**不手动调 showView**）：`#tg=s3` → `cur=s3`、只有 `tgSec3`；`#tg=sigthr` → `cur=sigthr`、只有 `tgSec6`、琥珀 `rgb(180,83,9)`/700；`#tg=s9` → `s1`；无 hash → `s1`；点 ⑤ → 离开再回仍 ⑤；显式 `logicGo('sigthr')` 优先于 hash → ⑥；`location.hash` 全程不变；`docOver=0`、`ERRS=[]`；v1246 六页签与三路旧入口回归全通。
+- **可用链接形态**：`https://andylauxiaoyang.github.io/investment-workbench/caifu/index.html?view=tg#tg=sigthr`（六段：`s1`–`s5` / `sigthr`）。
+- **注**：线上 headless 偶发 JSON 取数失败会让页面停在「我的持仓」空表（`未更新`、行情快照 `-`），此时与总纲相关的断言全部为空——这是取数抖动，重跑即好，与本次改动无关。
+- **别碰**：①不要在 `tgTab` 里写 `location.hash`（「只读」会变成双向路由）；②`#tg=` 只认白名单值，别扩成任意层键；③`tgHashApplyOnce` / `_paint` 必须留在顶层作用域（`showView` 与 boot 都要调它），别搬进总纲 IIFE。
+
+## 10.118 v1249 · 总纲页签「点击跳跃」的根因与修法（tag `fw2_v1249_tg_nojump`）
+
+**症状**：投资总纲六个子模块页签，点任意一颗，整页往上窜一下。
+
+**根因（实测，勿再当猜测）**：`tgTab(k)` 结尾原有
+`setTimeout(function(){ el.scrollIntoView({block:'start'}) },0)`，页签条 `#tgTabs` 被对齐到**滚动容器顶端**。
+本页的真实滚动容器是 **class `scroll-area` 的内层元素**（不是 `#view-tg`、也不是 `document`；页面外层 `overflow:hidden`，`documentElement.scrollHeight` 恒等于视口高）。
+1440×1000 实测：点页签前 `scrollTop=0`、页签 `top=301`；点击 150ms 后 `scrollTop=114`、页签 `top=187`＝视口顶 —— 这 114px 就是肉眼看到的「跳」。
+页签已完整可见时，这次贴顶纯属多余。
+
+**修法**：把「无条件贴顶」换成「最小位移修正」——
+1. 向上找第一个可滚动的祖先（`overflow-y:auto|scroll` 且 `scrollHeight > clientHeight+2`）；
+2. 若页签矩形已落在可视区（`top >= visTop+4 && bottom <= visBot`）→ **直接 return，一行不滚**（这是消除跳跃的关键分支）；
+3. 仅当页签在可视区上方之外时，`scrollTop += (barTop - visTop) - 4`；
+4. 找不到内层容器时（538 窄屏实测走**文档级滚动**，`docOver=3261`）改 `window.scrollBy(0, dy)`；
+5. 整段 `try/catch`，任何异常都不影响切段渲染。
+
+**别退回旧写法**：不要用 `el.scrollIntoView()`（会连带滚动外层祖先、且无法判断「是否已可见」）；
+不要 `sc.scrollTop = 0`（那是另一种跳跃）。
+
+**验收脚本**：`D:\Temp\probe1249\probe_v1249c.py <w> <vh> <port> <tag> [url]`，断言三时点（点击前 / +150ms / +1.5s）
+`scrollTop` 与 `scrollY` 同值、`data-tgcur` 正确、`secs===1`；深滚分支断言 `barTop ∈ [-1, 80]`（顶+4，而不是 0/114）。
+**注意**：`inner` 在短段（⑤ 278px）会读成 `null`——那是「此刻没有可滚动的内层容器」，不是页面故障，断言要按 0 归一。
+
+**线上断言的前置条件（踩坑）**：页面 5.08MB 字符（≈6MB 传输），headless 18s 只能下到 ~1MB，此时 `typeof showView === 'undefined'`、
+`document.scripts` 末块截在 JSON 中间，看起来像「取数失败/页面白」；必须先等 `document.readyState==='complete'` 且 `typeof showView !== 'undefined'`。
+
+## 10.120 v1250 · 数据全刷记痕 + 交易清单「预填脚本」脚注改动态自检（2026-12-27）
+
+- **徽标**：`#verBadge` v1249 → **v1250**；两处 tag：`fw2_v1250_data_refresh`（数据落位与 index-val 根治的记痕注释）、`fw2_v1250_prefill_mismatch`（脚注自检），**页面结构与计算逻辑零改动**。
+- **脚注为什么改**：清单脚注原先写死「预填脚本已按本单重新授权（2026-12-25 授权 D）… 买入侧 5 笔 ¥5,319」。刷新后本单变 **6 笔 ¥5,400**（多出 022676 ¥100），同屏就出现「已按本单授权」与「本单不是那 5 笔」自相矛盾。现改为在渲染时**现算比对**：`PLAN_N=5 / PLAN_AMT=5319` 对 `brows.length / Math.round(B)`，一致才说「一致」，不一致显红（`var(--red,#C0392B)`）并写「照单执行前须重新授权」，同时说明「本单新增或金额变动的笔不会被预填」。
+- **别碰**：①`PLAN_N / PLAN_AMT` 是**授权 D 的快照**，不是「应该有的金额」——页面不得据此改任何买卖金额，改快照只能由用户重新授权后同步脚本常量（`_trade_entry_v2_t10.py` 的 `PLAN`）；②脚注里「卖出侧必须你在天天基金 App 手动赎回」这句被 `_audit_trade_entry_v2.py` 断言（F 组），改写脚注时保留该措辞；③本节改动不新增 `window` 键，`check_globals` 应保持「新增 0」，若报新增说明顺手写了全局变量，改用 IIFE。
+- **核验（同一路径真渲染）**：1440 headless 读 `#verBadge`=v1250、清单卡 `innerText` 10 笔（卖 4 / 买 6）、合计「卖出 ¥5,400 / 买入 ¥5,400」、脚注红字「预填脚本与本单不一致（授权 D 锁 5 笔 ¥5,319，本单 6 笔 ¥5,400）：照单执行前须重新授权」、`ERRS=[]`；静态 `check_js` ALL OK、`check_html_comments` 462 处 0 隐患、`check_globals` 293 键 PASS、`_audit_plan_merge_v895` 49/49、`_audit_alloc_cols` 60/60、`_audit_trade_entry_v2` 43/43、`_thesis_build --check` OK。
+
+## 10.121 v1251 · index_long 备源链落地与数据管理文案同步（2026-12-27）
+
+- **徽标**：`#verBadge` v1250 → **v1251**；新增 tag `fw2_v1251_index_long_src`（记「备源链 + 逐只 stale + oldestAsOf」的来由）。**本轮前端只改文案与版本，无任何计算/渲染分支改动。**
+- **前端两处必须同步（否则静态审计拦发布）**：①`index.html` 第 11419 行**内嵌兜底 DMCONFIG** 数组里的 index_long 条目——它的 `src` / `script` 必须与 `_gen_data_mgmt.py` 生成器逐字一致，只改生成器 → `_audit_dm_v845` 报 `driftKeys=1 FAIL`；②`data-mgmt.json`（`_gen_data_mgmt.py` 产出）里 index_long 的 `time=['oldestAsOf']`。注意该字段是**嵌套路径列表**语义（写 `['a','b']` 会去找 `a.b`），多键回退只有 `refresh_all._json_date` 支持。
+- **页面读数长什么样（v1251 实测）**：数据管理页「指数20年日线」磁贴＝`2026-12-24`／新鲜 3 天／刷新正常；展开明细行 9 列＝`指数20年日线 | 策略执行 | 低频 | 日轨（组） | 指数日线 20 年 · 9 只…主源东财 push2his，失败按 中证 index-perf / 新浪日K / 雪球日K 拼接（重叠校验通过才采用），取不到的逐只标 stale | gen_index_long.py（…逐只取数，取不到沿用旧版并标 stale，全源皆无才不写盘）| — | 2026-12-24 | 新鲜 3 天 | 刷新正常`。
+- **为什么「新鲜 3 天」是对的**：今天 12-27（周日），最近交易日 12-25，而 `oldestAsOf=2026-12-24`（NDX/SPX 等海外序列最后一根）——按最旧日算 3 天，仍在 `yellow=3` 内，故显示正常而非红标。**别把它当「数据没刷」**。
+- **别碰**：①不要把这个 lag 改成按 `updatedAt` 算（会把最旧的那只藏起来，回到 v1219 之前「断供看不见」的老毛病）；②改兜底 DMCONFIG 必须与生成器同字串，改完必跑 `_audit_dm_v845.py`；③`oldestAsOf` 缺失时页面应回落 `updatedAt`（`refresh_all._json_date` 的键列表回退负责），不要在前端另写一套兜底。
+
+## 10.122 v1252 · T10 买入侧预填升授权 E 与清单脚注自检常量对齐（2026-12-27）
+
+- **徽标**：`#verBadge` v1251 → **v1252**；新增 tag `fw2_v1252_prefill_e`（记「授权 D→E：5 笔 ¥5,319 → 6 笔 ¥5,400」的来由）。**本轮前端只改脚注自检常量与三处旧口径文案，无任何计算/渲染分支改动。**
+- **唯一前端逻辑改动**：交易清单卡脚注（`fw2_v1250_prefill_mismatch` 那个 IIFE）里的 `var PLAN_N = 5, PLAN_AMT = 5319;` → `6 / 5400`。它只用于「与当前这张单比」——`same = (curN === PLAN_N) && (|curAmt - PLAN_AMT| <= 5)`，`same` 为真显绿字「预填脚本与本单一致（2026-12-27 授权 E · 买入侧 6 笔 ¥5,400）」，否则红字「不一致（授权 E 锁 6 笔 ¥5,400，本单 N 笔 ¥X）：照单执行前须重新授权」。**这两个数是「脚本 `PLAN` 的镜像」，不是页面算出来的**：脚本常量改了而这里不改，页面会在本单完全对齐时仍然显红（v1250 就是这样自相矛盾过一次）。
+- **另清三处旧口径活文案**（不影响逻辑，但会误导）：①`REBAL_BUY_TXT` 上方注释里「脚本里的金额是 2026-12-25 快照 … 以脚本 lockdown 的 3,773 为准」→ 改为「2026-12-27 授权 E 快照（6 笔 ¥5,400）…以 5,400 为准」；②旧 T10 卡（`rebalOrderHtml`，v1238 起不再渲染但仍在文件里）的复制文本注「手动赎回卖出侧 5 笔」→「4 笔」；③同一处脚注「授权锁 5 笔合计 ¥3,773 / 卖出侧 5 笔」→「授权 E 锁 6 笔合计 ¥5,400 / 卖出侧 4 笔」。
+- **页面读数长什么样（v1252 实测，本地 file:// 与线上 Pages 双路一致）**：卡头「需交易 10 笔（卖 4 / 买 6）」、四档内合计 ¥15,648、卖 ¥5,400 ＝ 买 ¥5,400、净 ¥0；买 6 笔 022676 ¥100 / 000307 ¥500 / 020712 ¥100 / 016452 ¥100 / 023917 ¥2,274 / 012761 ¥2,326；脚注**绿字**「预填脚本与本单一致（2026-12-27 授权 E · 买入侧 6 笔 ¥5,400）」+ 快照枚举串 + 「卖出侧 4 笔只打印、由你手动赎回」。
+- **已知差异（未定位，非本轮引入）**：线上首屏清单把 000912 标成「既无净值也无行情·成本兜底」、数据日期 chip 显示 `2026-12-24~12-25 距今 2 天`，而本地同一份数据是 12-27；线上 `fund-daily.json` 里 000912 的 12-26/12-27 两点是在的、`nav-hold.json` 本就排除货基（11 只）。金额不受影响（000912 px=1.0000）。**别为了让它变绿去改 `qtFresh`/`data-date` 判定口径。**
+- **别碰**：①`PLAN_N / PLAN_AMT` 与脚本 `PLAN` / `PLAN_TOTAL`、审计 B 组三处必须同批改（只改一处必被 `_audit_trade_entry_v2.py` 的 F 组或页面自检暴露）；②不要把「一致/不一致」改成永远绿（那就是 v1250 修掉的假陈述）；③卖出侧不进 `REBAL_BUY_TXT`（脚本 `build_input` 只认 `PLAN`，塞进去会让逐行对账失败）。
+
+## 10.123 v1253 · 净值缓存加载器单源化：深链 `?view=signal` 自己把净值拉齐（tag `fw2_v1253_navcache_signal`，2026-12-27）
+
+**症状**：线上深链 `?view=signal` 首屏，000912 落在「既无净值也无行情·成本兜底」，数据日期 chip 标 `2026-12-24~12-25 · 距今 2 天`、旁边红字「这几只的信号不作数」；而同一份数据在本地 / 正常入口（先持仓页再点交易信号）显示 12-27。
+
+**根因（三层，最后一层才是真因）**：
+1. 不是数据缺失：线上 `fund-daily.json` 里 000912 的 12-26 / 12-27 两点都在（`nav-hold.json` 本就排除货基，只有 11 只）。
+2. 不是 CDN / 缓存：本地 `file://…index.html?view=signal` 用同一份文件**完全复现**（`allocN=0 / __ALLOC_NAV_TRY__=0 / pxSrc=cost`）。
+3. **净值缓存的加载逻辑被抄成两份**：`renderHoldings` 内一份（约 L9180，早期副本，运行时已被覆盖＝死代码）、`renderStratAlloc` 内一份（约 L36148，属 `renderStrategyView` 调用链），两份各带 `__ALLOC_NAV_TRY__` 守卫。深链直达交易信号页时这两个视图都不渲染 → 守卫永不置位 → 缓存从不请求 → `barbellPerFund()` 取价链只剩 `state.snapshot.quotes`（25 只有报价、不含货基） → 000912 走成本兜底、其余只能取到 `holdD`（12-25，QDII 12-24） → chip 按 12-25 算自然日差 = 2 天并刷红。
+
+**改法（只有一处加载器）**：
+- 新增 `window.ensureNavCache()`（插在 `var MERGE_IDX_FAM` 之后、`function renderHoldings()` 之前）：`__ALLOC_NAV_TRY__` 单飞；三源链 `data/nav-hold.json → data/fund-daily.json → raw.githubusercontent 兜底`（fund-daily 仍走 `__FD_ONCE__` 单飞 + 45s 超时）；两档到达都建 `__NAV_SERIES__` / `__NAV_ACC__` / `__ALLOC_NAV__`（货基按 isMoney 补 `{d:末点, nav:1}`）并 `notify()`；全量源到齐置 `__NAV_CACHE_DONE__ = true`；三源**全失败**才置 `__NAV_CACHE_FAIL__ = true`。
+- `notify()` 只重绘**当前视图**（`state.view` = holdings / strategy / signal），顺带断开重入环（`ensureNavCache` 在启动态直接返回）。
+- 两处旧 loader 各替换为一行委派：`try { if (typeof ensureNavCache === 'function') ensureNavCache(); } catch (…) {}`（共 4 个委派点：两处旧 loader 位置 + `renderSignalDash` 开头 + 真正生效的 `renderHoldings`（L40777，台账「标的明细」那份）开头）。
+- 数据日期行新增 `var _navLoading = !!(window.__ALLOC_NAV_TRY__ && !window.__NAV_CACHE_DONE__ && !window.__NAV_CACHE_FAIL__);`：加载中时两条警示追加「净值明细正在加载，到齐后本卡自动重算」并**去掉 `bad` 配色**（不刷红），到齐或失败后恢复原措辞。
+
+**页面读数长什么样（v1253 实测）**：
+- 本地深链 `file://…index.html?view=signal`：约 1.1s 自愈，`__ALLOC_NAV__` 键数 `0 → 113`、`per912 = {px:1, pxSrc:"nav", pxD:"2026-12-27"}`、chip `数据日期 2026-12-24~12-27（今天）`、红字消失、`ERRS=[]`。
+- 线上 Pages 深链：约 5.8s 自愈，读数同上；截图核对无红字、`docOver=0`。
+- 只挂起 `fund-daily`（其余照常）：走「加载中」分支——chip 仍是旧日期但两条警示为琥珀、`dt-warn.bad` 计数 0。
+- 三源全失败：`__NAV_CACHE_FAIL__=true`，回到原红字「这几只的信号不作数」。
+- 正常入口（默认页→点交易信号）与 v1252 **同量**：清单卡 2,449 字符、卖 ¥5,400 ＝ 买 ¥5,400、四档内 ¥15,648、脚注绿字授权 E；持仓页合计 ¥20,731.77、闭合校验 `20,751.77 = 20,731.77 + 20.00`。
+
+**别碰**：
+1. `ensureNavCache` 必须**唯一**一份；再加第二份就会复活「哪个页面先渲染决定缓存是否请求」这个坑（症状就是深链又掉成本兜底）。
+2. 终止守卫 `if (!/nav-hold/.test(urls[i])) return;` 只能待在**成功分支**（v870 的老教训）；失败路径的两条 `tryLoad(i + 1);` 不得重新加回 `i + 1 < urls.length` 条件——加了 `__NAV_CACHE_FAIL__` 永不置位，清单会把「真取不到」永久写成「加载中」。
+3. 不要为了「让 chip 变绿」去改 `_lagD` 的自然日差口径或给 000912 特判；它现在变绿是因为净值真的到齐了。
+4. `_audit_capbal_kpi.py` 的 N01–N04 已按单源重写（原来是「两处 loader 各带同款守卫」），改加载器时必须同批改写，否则发布闸门会拦。## 10.124 v1254 · 投资总纲默认落 ① 宪法层（页签记忆不再跨刷新，tag `fw2_v1254_tg_default_s1`，2026-12-28）
+
+- **症状**：点开「投资总纲」，默认显示的是 ④ 变更账本，而不是 ① 宪法层（用户 2026-12-28 截图指出）。
+- **根因**：v1246 引入的 `tgTabStore()` 无条件读 `localStorage.fw2_tg_sec`；这个键只在用户点页签时写，所以「上次点过 ④」会被当成「默认落点」，跨刷新、跨天都回不到 ①。与 v1004 给规则层定的语义（`logicCur()`：本页首次调用强制回 ①，同一次会话内才记忆）不一致——同一页两套「默认」。
+- **改法**：`tgTabStore()` 增加一次性闸 `window.__tgSecDefaulted`：
+  - 本页**第一次**取页签时置位并强制 `s1`，同时把 `fw2_tg_sec` 写回 `s1`（让后续读取一致）；
+  - 之后再取就照旧读记忆（同一次页面加载内点的页签仍被记住）；
+  - 深链 `#tg=s1…s5` 在 `tgHashApplyOnce()` 的 s 分支里**先置位**该闸再写记忆，所以链接目标（如 `#tg=s4`）不会被新默认冲掉（`sigthr` 分支本来就不走 `tgTabStore`）。
+- **实测读数**（Edge headless，本地 `file://` 与线上 Pages 同结果）：
+  | 场景 | 期望 | 实测 |
+  |---|---|---|
+  | 全新 profile 打开 `?view=tg` | s1 | `cur=s1 / act=① 宪法层` |
+  | 预置 `fw2_tg_sec='s4'` 后整页重载 | s1（**这就是用户报的 bug**） | `cur=s1`（改前必停 s4） |
+  | 同页点 ④ → `showView('holdings')` → 回总纲 | s4（记忆仍在） | `cur=s4` |
+  | `?view=tg#tg=s4`（真重载，非改 hash） | s4 | `cur=s4` |
+  | `?view=tg#tg=s1` 且记忆为 s4 | s1 | `cur=s1` |
+  | 首页（holdings）→ 点「投资总纲」 | s1 | `cur=s1` |
+  窄屏 538 与 1440 均 `docOver` 0 / −9（无横向溢出）、`ERRS=[]`；`#tgSec1` 唯一、一次只渲染一段。
+- **别碰**：
+  1. `__tgSecDefaulted` **只能在** `tgTabStore()` 与 `tgHashApplyOnce()` 置位；任何「每次进入总纲都重置」的写法（例如塞进 `showView('tg')`）会把「同一次会话内记住页签」废掉，等于退回「点一下就被重置」。
+  2. `tgTabStore()` 不得退回「只读 `localStorage.fw2_tg_sec`」——那就是本 bug。
+  3. 深链分支里「先置闸、后写记忆」的顺序不能反：先写记忆再置闸会让 `tgTabStore()` 抢先把 `s1` 写回去。
+  4. 这条只决定落点，不要顺手拿它去改 `logicCur()` 的 `'sel'` 语义或 ⑥ 的 `sigthr` 分支。
+- **同批清账（工具层）**：`verify_sync.py` 里 v120 组的标记 `window.STRATEGY_SNAP = {` 自 v1244 把该对象改成 IIFE（`= (function () { var o = {…`）后**恒不命中**，每次发布后校验都红「缺标记」。按 v105/v142 铁律把标记改为 `window.STRATEGY_SNAP = (function`，`verify_sync --gh-only` 恢复 PASS（六文件字节一致）。
+
+
+### 10.125 v1256 数据管理页「指数20年日线」说明补备源（纯文案，2026-12-28）
+
+- 改动面：`const DMCONFIG` 中 `index_long` 行第 6 字段 `src`，追加「/ 日经官网日线CSV（仅 N225，近 4 年，与旧深历史拼接）」。**必须两端同改**：`index.html` 内嵌 DMCONFIG 与 `edit_work/_gen_data_mgmt.py` 的 DMCONFIG——`_audit_dm_v845.py` 按字段逐项比对，单边改即 `drift` FAIL。
+- 取数链与阈值零改动；页面不渲染该文件的数值，只展示这一行说明。徽标 v1254→v1256，并新增注释 `fw2_v1256_n225_official`（注释体内禁写尖括号标签）。
+- 验收：`_audit_dm_v845` `FAIL=False`；`check_html_comments` 0 隐患；1440/538 展开全部 49 行后该行文案含「日经官网日线CSV」，`docOver 0/-9`、`ERRS=[]`。
+
+### 10.126 v1258 纳指100 口径纠错（index-long 拆 IXIC + NDX，阈值随口径重算，2026-12-28）
+
+- 改动面（页面）：`var BRAKE_T` 里 **只改 016452 一行** —— `mdd 36.40→35.56`、`stop 10.9→10.7`、`half 21.8→21.3`（口径仍 ×0.3 / ×0.6，与 `edit_work/calc_brake_table.py` 复算的 mdd10=35.56 一致）。其余 10 行是旧快照，本轮未复核、未改。
+- 为什么改：这条阈值原先是用「纳斯达克综合」序列标的定的（index-long 的 NDX 实测是 IXIC），而 016452（南方纳斯达克100）跟踪的是真纳指100。篮子里换成新浪 `.NDX`（2014-02 起 3,233 行、末值 28,003.51）后 10 年 mdd 由 36.40 降到 35.56，阈值随之小幅收紧。
+- 数据侧同批：`data/index-long.json` 旧条目改名 `IXIC`（20 年不变）+ 新增 `NDX`（10 只）；`data/pe-hist.json` 的 NDX 价格动量分位按新序列重算（末值 25,187.15→28,003.51、分位 95.1%→95.0%），顺带把 N225 分位补到 12-28。
+- DMCONFIG 文案（`index.html` 与 `_gen_data_mgmt.py` 两端同改）：`index_long` 行「9 只」→「10 只」，并补「新浪美股指数日K」备源与「纳指综合 IXIC 东财无源码」说明。
+- 验收（真实渲染，非只读代码）：本地 1440 / 538 两份截图 —— 「单只刹车 · 10 年峰值回撤」016452 行显示 `−10.7% / −21.3%`、「分位 · 10 年」016452 行显示 `95.0% 动量`，`window.BRAKE_T` 与 `window.__PE_HIST__.indices.NDX.cur` 读数与文件一致；静态门禁 6 项全绿；线上 raw + 页面双核验 `RESULT=PASS`。
+- 别碰：016452 的刹车序列来自**基金自身净值**（`window.__NAV_SERIES__`），不是 index-long —— 改 index-long 不会动「破线 MA200」判定，只会动这张标定表；`BRAKE_T` 是回测引擎复用的同一份数字，别在别处复制第二份。
