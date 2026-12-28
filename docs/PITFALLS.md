@@ -1,8 +1,398 @@
+## v1258 · 「修好取数」不等于「数据就对了」：通道修的第二天才发现序列本身是另一只指数（2026-12-28 纳指）
+
+- **症状**：v1257 把新浪美股日K 通道修好后，`.NDX` 与本地「NDX」重叠 3,232 点里 3,084 点差 >1%，被 `merge` 拒收；页面照常显示、没人报错。
+- **根因**：本地那条序列（东财 `100.NDX` 时期起就有）一直是**纳斯达克综合**口径，标签却写着「纳斯达克100」；修通道只是把「取不到」变成「取到了但拼不上」，真正的错在**标签与内容不符**。
+- **证伪路径（可复用）**：①同一序列与 `.IXIC` 逐点对拍（5,525 点、中位差 0.0000%、末值同为 25,187.15）→ 身份确定；②真 NDX 用两独立源交叉（新浪 `.NDX` + MarketWatch 12-24 同为 28,003.51）；③用「逐年比值是否单调漂移」区分「缩放差」与「不同指数」。
+- **改法（方案 A）**：旧条目改名 `IXIC`（序列不动，深历史保住）+ 新增 `NDX`（新浪 `.NDX` 13 年）；阈值/分位按新序列各重算一遍，页面 `BRAKE_T` 只改 016452 一行。
+- **别碰**：①`TOL=0.01` / `MAX_BAD=0.10` 不许为「拼上」放宽——这条守卫正是本次唯一拦住错误拼接的东西；②**别把 index-long 的 NDX 当成 016452 的刹车源**：016452 的刹车/破线都读基金自身净值，index-long 只用于标定表与价格分位；③东财无 `IXIC`（akshare 东财全球指数清单只有 100.NDX/100.SPX/100.DJIA），secid 必须留空、不要瞎填 `100.IXIC` 让它每次白等 3 次重试；④新浪 `.IXIC` 有 2 个脏点（2015-11-02 抄了前一日收盘、2009-03-06 两家各有异值），在容差内、暂不修。
+
+## v1257 · 备源通道被反爬换壳 → 「取不到」不等于「没有源」；同名指数不等于同一指数（2026-12-28 美股）
+
+- **症状**：`gen_index_long.py` 跑起来 `[NDX] 新浪美股指数日K 失败 "返回非 jsonp 数组：/*<script>location.href='//sina.c..."`，NDX/SPX 双双只能 stale。
+- **根因①（通道）**：`us_idx_series` 只走 `api/jsonp.php/var t=/…`；2026-12-28 实测该通道返回反爬壳，同端点 `api/json_v2.php/…` 仍直出 JSON 数组。修法：json_v2 优先、jsonp 兜底（tag `fw2_v1257_sina_us_channel`）。
+- **根因②（身份）**：修好通道后 `.NDX` 拿来一拼，重叠 3,232 点里 3,084 点差 >1%（比值 0.86→1.12），被 `merge` 拒收——不是源坏了，而是**本地那条「NDX 纳斯达克100」根本不是纳指100**：与 `.IXIC`（纳指综合）逐点相同（5,525 点、中位差 0.0000%、末值 25,187.15），而新浪 `.NDX` 与 MarketWatch 在 12-24 同为 28,003.51。
+- **证伪顺序（可复用）**：先怀疑通道（换 json_v2 重试）→ 再怀疑符号（`.INX`/`.IXIC`/`.SPX`/`.GSPC` 逐个试）→ 最后拿两个独立源交叉定身份（新浪 + MarketWatch）→ 用「逐年比值是否漂移」区分「缩放差」与「不同指数」。
+- **别碰**：`TOL=0.01` / `MAX_BAD=0.10` 别为了「让它拼上」而放宽；两条不同指数绝不许拼（会造出一条不存在的曲线）；`.SPX`/`.GSPC` 在那是 null（返回空数组），别当成功。
+
+## v1256 · 备源「只有近 4 年」+ CSV 列序不是 OHLC → 拼接要对、取列更要对（2026-12-28 日经 225）
+
+- **症状 A（真故障）**：东财 `push2his` 全主机 `rc=56`（0.1–0.2s 秒断、HTTP 版 `rc=52`）时，`gen_index_long.py` 里 N225 无任何可用备源 → `data/index-long.json` 的 `N225` 停在旧日期、标 stale；同时 000922/000985 也会 stale（新浪日K 只到 2019/2016，被「末点回退」守卫拒收）。
+- **症状 B（自己的探针坑）**：拿日经官网 CSV 与本地序列对拍，算出「25% 不一致」的假警报。
+- **证伪路径**：①先怀疑取列，不怀疑数据——CSV 表头是 `Date of Data,Close,Open,High,Low`，**Close 在第 2 列**（列索引 1），按「OHLC 顺序」取第 5 列（或 a[4]/a[3]）必然错位；改成 `a[1]` 后同日 973 个重叠点**全等（最大差 0.000%）**；②错一天假设（把 CSV 日期整体后移）会得到 40% 不一致，进一步证明两源同口径。
+- **根因**：备源能力缺口 + 一手解析假设未验证。日经官网只提供**近段滚动窗口**（2023-01-04 起约 974 行、约 4 年），不是「短」而是「官方就只给这段」，所以它天然只能当**近段补丁**，必须靠 `merge(base=旧深历史, patch=官方近段)` 拼成 20 年。
+- **修法（v1256）**：`gen_index_long.py` 加 `nikkei_official(sym=None)`（签名要接受 sym，否则备源循环 `patch = fn(sym)` 会 TypeError——第一次跑就踩了）+ `NIKKEI_CSV` 常量 + `IDXLONG_OUT` 环境变量（只为测试不覆盖生产）；备源循环里 `extra = [('日经官网日线CSV', nikkei_official, 'nk225')] if key == 'N225' else []` 插在最前，其余 9 只不受影响；不足 `MIN_N` 时走既有「与旧深历史拼接」分支，重叠校验/末点不回退/幂等照旧。
+- **验证**：`py _test_n225_official.py` → `RESULT=PASS`（n=5,382 / 2005-01-04~2026-12-28 / 重叠 5,381 点 0 不一致 / 幂等）；`IDXLONG_OUT` 临时输出端到端（东财真断档期间）→ N225 OK、A股 4 只落新浪备源、000922/000985 被正确拒收、NDX/SPX 仍 stale；生产只写回 N225 一只（`asOf 2026-12-25 → 2026-12-28`）。
+- **别碰**：①别把官方 CSV 当深历史源（它没有 2005–2022）；②别为了「补齐 20 年」把 monthly CSV 当日线拼进来；③`IDXLONG_OUT` 只给测试，正式刷新别设置；④NDX/SPX 仍无可用备源（新浪美股指返回反爬 HTML、雪球 400），别以为「加了官网源就都有备源了」。
+
+## v1255 · 标记锚在「语法长什么样」→ 一次重构就让发布后校验恒红（2026-12-28 全量清账）
+
+- **症状**：`verify_sync` 每次跑都红「[GitHub] caifu/index.html 缺标记 'window.STRATEGY_SNAP = {'」，但页面明明有这个对象、功能也在。日志里每次发布都带着这条，久了就没人当真（真正的漂移会被噪声盖住）。
+- **先证伪**（这次都不是）：①不是没发布——字节一致那条会同时 OK；②不是 CDN 陈旧——API 复核同样一致；③不是标记写错字——清单里就是这么写的。
+- **根因**：这条标记锚的是**赋值语句的字面量形态**。v1244 把 `window.STRATEGY_SNAP = { … }` 改成 `window.STRATEGY_SNAP = (function () { var o = { …`（为了在 IIFE 里加逻辑），语义没变、字面量没了 → `m.encode() in remote` 永远 False。同型风险：`class=\"sig-tile'`、`target: { base: 40, … }`、`X = {` 这类「代码长这样」的锚点，任何格式化 / 解构 / 换行都会失效。
+- **全量清账结果（v1255 实测，别再凭印象说「积压很多死标记」）**：`py verify_sync.py --marker-audit` → 1,846 条里 **A 现役 1,835 / B 仅注释但本身是 `fw2_*` tag 11 / C 假绿 0 / D 缺失 0**。也就是说**没有成堆的死标记**，历史上被实际拦下的只有 v120 这一条；另外 2 条属于「还命中、但只剩注释在撑」的假绿（`v594`、`20日滚动年化`），已摘除。
+- **修法/口径**：①标记优先选**现役语义锚点**——函数名（`ensureNavCache`）、元素 id（`volCard`）、唯一文案（`宪法层 · 目标与红线`）、数据键（`oldestAsOf`）；②`fw2_*` tag 天然以 HTML/JS 注释存在，判「只在注释里」是误伤，体检里单列为 B；③体检分四类，只有 D 判失败（退出码 2），C 只 WARN——否则历史假绿会把门禁卡死。
+- **验证路径**：`py verify_sync.py --marker-audit`（期望 `C=0 D=0`、末行 PASS、rc=0）；反向自测 `py D:\Temp\probe1228\_selftest_marker_audit.py`（喂假绿 + 假死，期望 `C=1 D=1`、rc=2）；正式轨 `py verify_sync.py --gh-only`（期望 PASS 六文件字节一致）。
+- **别碰**：别把 D 降成 WARN（D 就是恒红本身）；别把 `fw2_*` tag 判 C；别为了「让某条标记命中」去改页面文案——该改的是标记。
+
+## v1254 · 点开「投资总纲」总停在 ④ 变更账本（页签记忆被当成默认落点，2026-12-28）
+
+- **症状**：无论怎么刷新，进「投资总纲」都显示 ④ 变更账本；用户以为「默认页设错了」，实际 ① 宪法层仍在，只是永远进不去。
+- **先证伪的三件事**（这次都不是）：①不是段顺序被改——页签仍是 ①…⑥，`#tgSec1` 有内容；②不是 hash / 深链残留——URL 里没有 `#tg=`，`body[data-tghash]` 为空；③不是数据问题——六段内容与 v1253 逐字一致。
+- **根因**：`tgTabStore()` 只读 `localStorage.fw2_tg_sec`，而这个键只在用户点页签时写（`tgTab`）——「上次点过 ④」于是变成「默认 ④」。同一页的规则层 `logicCur()` 走的是 v1004 的另一套语义（本页首次调用强制回 ①），两套「默认」并存后，谁先被记住就谁赢。
+- **修法**（`fw2_v1254_tg_default_s1`）：`tgTabStore()` 加一次性闸 `window.__tgSecDefaulted`——本页首次取页签强制 `s1` 并写回记忆，之后照旧读记忆；`tgHashApplyOnce()` 的 s 分支先置闸再写记忆，保住 `#tg=s4` 这类深链。
+- **验证路径**：`py D:\Temp\probe1228\probe_v1254_tg.py 1440 1200 <port> w1440`（本地 file://）——看 `A_FRESH` / `B_PRESEED_S4_RELOAD` 是否都是 `cur=s1`、`C_CLICK4` 与 `C_BACK_TO_TG` 是否都还是 `s4`；`py probe_v1254_hash.py …`（深链四路，注意 **必须真重载**：只改 hash 不会重载文档，`tgHashApplyOnce` 的 `data-tghash` 闸已消费，会给出假阴性）；线上用 `probe_v1254_live.py`。
+- **别碰**：`__tgSecDefaulted` 只能在这两处置位；`tgTabStore()` 别退回只读记忆；深链分支里「先写记忆、后置闸」的顺序不能反。
+
+## v1253 · 深链直达交易信号页 → 净值缓存从不加载（000912 成本兜底 + 数据日期误标「距今 2 天」）
+
+- **症状**：线上 `?view=signal` 首屏，000912 显示「既无净值也无行情·成本兜底」，chip `2026-12-24~12-25 · 距今 2 天` + 红字「这几只的信号不作数」；同一份数据在「先持仓页再点交易信号」时正常（12-27）。
+- **先证伪的三件事**（这次都不是）：①数据缺失——`fund-daily.json` 里 000912 的 12-26/12-27 都在；②CDN / 缓存——本地 `file://` 同参数完全复现；③货基分支——正常入口下 000912 走 `pxSrc:"nav"`、`px:1`，分支本身是好的。
+- **根因**：净值缓存的加载逻辑存在**两份**（`renderHoldings` 一份 + `renderStratAlloc` 一份），每份各自用 `__ALLOC_NAV_TRY__` 做单飞守卫。守卫的置位**只发生在渲染这两个视图时**，于是「哪个视图先跑」决定了缓存是否被请求；深链直达信号页时两个都没跑 → 缓存永不请求 → 取价链退化成 `state.snapshot.quotes`（不含货基）→ 成本兜底 + 旧日期。
+- **修法**（`fw2_v1253_navcache_signal`）：抽出唯一入口 `window.ensureNavCache()`，两个旧 loader 改成一行委派，信号页与生效的 `renderHoldings` 各补一次 ensure；`notify()` 只重绘当前视图；新增 `__NAV_CACHE_DONE__` / `__NAV_CACHE_FAIL__` 两闸，让「加载中」与「真取不到」在清单上分开措辞（前者不刷红）。
+- **验证路径**：本地 `py probe_v1253_accept.py … "file://…/index.html?view=signal" deep` → 期望 `HEALED_AT` 出现且 `per912.pxSrc=nav`、chip 落到今天；`probe_v1253_loading2.py`（Fetch 只挂起 fund-daily）→ 期望「加载中」琥珀不刷红；`probe_v1253_fail.py`（三源全 failRequest）→ 期望 `__NAV_CACHE_FAIL__=true` 且回到红字。
+- **别碰**：`ensureNavCache` 只能有一份；终止守卫必须在成功分支；失败路径不得重新加 `i + 1 < urls.length` 条件卡住 `tryLoad(i+1)`。
+
+## P-v1251 · 备源不是「一加就灵」：中证 perf 只到 2025-12-31、新浪 sh000922/000985 窗口被截断、雪球 v5 kline 恒 400（2026-12-27）
+
+- **症状**：给 `gen_index_long.py` 加备源后，某些指数仍被拒写盘、整包 `stale` 点名；或备源序列「看着有 3000 根」但末点比旧版还早。
+- **证伪顺序（别先猜源挂了）**：①逐源打印首末日期与根数，不要只看总数；②对同一指数把备源末点与东财已知末点比（末点回退＝窗口被截断，不是「源没数据」）；③对重叠区间算相对误差（>1% 的可疑、>10% 判废）。
+- **根因（本案实测）**：中证 `index-perf` 对 `000922/000985` **只到 2025-12-31**（不是 404，是数据本身停在去年末）；新浪 `CN_MarketData.getKLineData` 的 `sh000922` 止 **2019-01-30**、`sh000985` 止 **2016-06-13**（历史被截断）；雪球 `stock.xueqiu.com/v5/stock/chart/kline.json` 恒 **HTTP 400**（首页能拿 cookie 也不管用，`gen_index_dd.py` 的 `xq_series` 同坑）；新浪美股指数接口无 `.N225`（返 `null`）。只把「更新的段」当补丁，才会出现「叠上去反而更旧」。
+- **修法（v1251 已落地）**：`gen_index_long.py` 只在**主源失败**时走备源，合并前 60 根重叠校验，合并后与旧序列全量重叠 + **末点不得回退**，不通过就**沿用旧版并逐只标 `stale`**（顶层给 `oldestAsOf`，页面/健康表按最旧日算新鲜度）。
+- **别碰**：不要为了让某只过校验去放宽 `TOL/MAX_BAD`；不要把「备源首末日期」写成硬编码假设（各家窗口会变）；`sina_series` 必须用 `money.finance.sina.com.cn/...CN_MarketData.getKLineData?...datalen=6000`，`quotes.sina.cn/...CN_MarketDataService...` 那条链路 `datalen>1023` 直接返回 `null`。
+
+## P-v1250 · `gen_index_val.py` 干完活了却「退不出去」，整个刷新卡在并行组（2026-12-27）
+
+- **症状**：`refresh_all.py --allow-partial-publish` 跑到 `index-val` 组后停住 20 分钟以上，CPU 增量 0，日志无新行；子进程 `gen_index_val.py` 活着但没有任何输出；父进程 `refresh_all.py` 在等这个子进程。且 `data/index-val.json` 的 mtime 是**卡住那一刻**（12:27:26）、`updatedAt` 已是当天——**数据其实早写完了**。
+- **证伪路径**：①`Get-CimInstance Win32_Process -Filter "Name='python.exe'"` 看谁在跑、看 PID；②`Get-NetTCPConnection` 会看到几条 Established 到 `oss-ch.csindex.com.cn`（12:25:20 / 12:25:54 / 12:27:25 各一条），之后不再新增；③装 `py-spy`（`py -m pip install py-spy`，可执行文件在 `...\Python312\Scripts\py-spy.exe`）后 `py-spy.exe dump --pid <pid>`：**MainThread 停在 `Thread._wait_for_tstate_lock ← Thread.join ← _python_exit (concurrent\futures\thread.py) ← _shutdown (threading.py)`，worker 线程停在 `SSLSocket.read ← HTTPResponse.begin ← urlopen ← pandas.io.common ← read_excel ← akshare stock_zh_index_value_csindex`**——一眼判定为「进程已在解释器退出阶段，被 join 卡住」，不是取数循环没走完。
+- **根因**：akshare 的 `stock_zh_index_value_csindex` 内部就是 `pd.read_excel(url)` → `urlopen` **没有 timeout**，网络一挂起就永久阻塞。v1225b 用「`ThreadPoolExecutor(1)` + `fut.result(timeout=20)` + `finally: ex.shutdown(wait=False)`」只解决了「主流程不被单只卡住」，**没解决进程退出**：CPython 在解释器退出时由 `concurrent.futures.thread._python_exit`（atexit）**join 每一个已创建的 worker 线程**，挂在 `urlopen` 里那个永不返回 → `_shutdown` 无限等 → rc 永远不出来 → 上层 `subprocess.run(timeout=None)` 永久等待。这也解释了为什么「数据已经写好、进程却像死了」。
+- **修法**：把「带超时的下载」放到**不受线程 join 约束**的位置——自己按同一 URL `urllib.request.urlopen(req, timeout=20)` 取字节，再 `pd.read_excel(io.BytesIO(raw))` 本地解析；**不再创建任何线程**。实测同一轮：修前 20 分钟挂死，修后 **8.6s `rc=0`**，`index-val.json` 的 `hasPe` 由 53 恢复到 **56**（`total=63 / hasPb=24`）。
+- **教训**：①「线程 + `result(timeout)`」只能救**主流程**，救不了**退出**：只要还有非 daemon 线程挂着，`_python_exit` 就会把进程钉死在退出阶段——凡是要「硬超时」，优先**子进程 + kill**（可强杀）或「自己下载 + socket 超时」，不要靠线程池兜底。②判断「卡在取数」还是「卡在退出」，靠 py-spy 一句话就能分清，别再靠猜（本次之前两轮都误判为「OSS 下载慢」）。③`updatedAt` 已写 + mtime 停在卡住时刻，是「活干完了但进程不退」的强特征；看到这个组合先怀疑退出阶段，不要重跑取数。
+- **顺带记两条同批失败**：①`gen_index_long.py` rc=1 —— 东财 `push2his` 本机不可达（`curl -m 20` 实测 `HTTP=000 rc=56 size=0`，9 只指数三次重试全 `len=0`），脚本「失败即不写盘、保留旧文件」是对的，`index-long.json` 因此停在 12-22；②`gate.py --datasets fund_monthly,fund_daily,fund_basic,watchlist` 600s 超时 rc=124（refresh_all 记为 WARN 不阻断发布），挂点未定位——两条都在 `docs/INBOX.md` 的「未验证的假设」里挂着。
+
+## P-v1234 · 交易预检全返回 `purchase_check_failed`：真因是 skill 服务端版本门槛（409），话术把人引向「基金不可买」（2026-12-25）
+
+- **症状**：`py _trade_entry_v2_t10.py --open`（T10 杠铃再平衡·四档 买入侧 5 笔）输出 `BATCH_STATUS batch OUTCOME none_opened OPENED_COUNT 0 TOTAL 5 NEEDS_LOGIN False`，5 笔逐条 `opened=False reason=purchase_check_failed`，`OPEN=NONE_OPENED`，退出码 1；但同步跑的 dry-run 是 `CHECK=PASS`、`AUTH_HAS_TOKEN True / IS_EXPIRED False`，CLI 自身 `status ok / exit 0`。官方话术是「暂时无法确认该基金是否可购买，请稍后重试」，最容易让人判成「基金限购 / 账户风控 / 金额超限」。
+- **证伪路径**：①**先排除基金侧**——`ttskill invoke FUND_TRADE_ENTRY --action purchase_fund_overview --body <file>`（body 走文件，PowerShell 直传 JSON 会被 `.cmd` 吞掉双引号）单只 001015 返回 `code 0 / result.Success true / EnableSg true / MinBusinLimit 10 / MaxBusinLimit 9.99e10`，说明该基金当前可申购、起购 10 元，与「不能买」相反；②**读判定链**——`open_h5.mjs` 的 `checkPurchaseAvailability` → `assessPurchaseOverview` 把 `response.code≠0`、`body.success≠true`、`result.Success≠true`、`Data` 非对象、`FundCode` 不匹配、`FundName` 空**六种**失败统一返回同一个 `purchase_check_failed`，且 `diagnostics` 只在 `env==='test'` 的 `diagnoseTradePrecheck` 分支才产出，生产 env 下 reason 天生不可区分；③**复刻直连**——按 `readCliCredentials`（读 `credential-store.js` 的 `readCredential("token"/"deviceKey")`）+ `crypto-utils.buildDeviceSignedHeaders` 复刻 `invokePreview` 打到 `https://skills-api.tiantianfunds.com/.../skill/invoke`：`_skill_version:"1.0.1"` → **HTTP 409**、`body.code=skill_version_required`、message「当前安装的 skill 版本 1.0.1 低于最新版本 1.0.2，本次调用可能因协议或参数不兼容导致失败，请先升级后重试」；把该字段改 `1.0.2` → **HTTP 200 / code 0 / Success true / EnableSg true**；④**时间戳对拍定位时序**——`edit_work/_trade_input_v2_t10.json` mtime `11:56:17`（上轮 open 写入）早于 `...\\ttfund-skills\\skills\\FUND_TRADE_ENTRY\\1.0.2` 与 `skills\\index.json` 的 mtime `11:57:02`，即**上轮跑的确实是硬编码 1.0.1 的旧脚本，升级在失败后 45 秒才落地**；⑤升级到位后单只 `run-script` 立刻 `all_opened / opened=true`，再跑全批 `OPENED_VERIFIED 5/5`、`OPEN=ALL_OPENED`。
+- **根因**：两层叠加。①**服务端版本门槛 + 脚本硬编码版本号**：`open_h5.mjs` 的 `SETTINGS.skillVersion` 是写死的常量，作为 `_skill_version` 随每次请求上送；服务端要求最低 1.0.2，老包 1.0.1 一律 409。`ttskill` 的自动更新不是同步的（本次在失败后 45 秒完成），于是形成「刚好卡在升级窗口」的静默失败。②**失败话术折叠**：`readPreviewResponse` 在 `!response.ok` 时抛 `HttpError`，`checkPurchaseAvailability` 用 `catch { reason = 'purchase_check_failed' }` 兜住一切，把可区分的 409/401/网络错全部降级成同一个「无法确认是否可购买」；批量路径再把它逐笔复制 5 份，视觉上就是「这 5 只基金都不能买」。
+- **修法**：①`ttskill skill update FUND_TRADE_ENTRY --env prod`（本机已自动到 1.0.2；`ttskill skill list --json` 与 `skills/index.json` 双确认 `version=1.0.2`、`install_path=...\\FUND_TRADE_ENTRY\\1.0.2`；注意旧目录 `1.0.1` 仍残留在磁盘上，`run-script` 走 index 的 `install_path` 不会误用，但排查时**必须核对 index 而不是数目录**）；②升级后按序重跑：`_audit_trade_entry_v2.py`（AUDIT=PASS 41/41）→ `_trade_entry_v2_t10.py --open` → 逐项断言 `results[].opened`，得 `OPENED_VERIFIED 5/5 / OPEN=ALL_OPENED`；③排障脚本留 `D:\\Temp\\probe1234\\probe_invoke.mjs`（只打印 HTTP 状态与字段，不打印 bearer / session / 私钥，符合 AGENTS 凭证红线）。
+- **教训**：①`purchase_check_failed` 的语义是「不知道」，**不是**「不能买」；见到它先单只 `invoke … purchase_fund_overview` 看 `result.Data.EnableSg`，再 `ttskill skill list` 比版本，最后才谈限购/风控。②凡 `opened=false` 且多条 `reason` 完全同值，先怀疑**通道级**原因（版本、签名、网关），而不是逐个标的的业务原因——5 只风格完全不同的基金同时不可买，本身就不可信。③这类「服务端门槛 + 客户端硬编码版本」的耦合，升级包与跑脚本的时间差会造成一次性假故障，**排查必须用时间戳对拍**（本次靠两个 mtime 差 45 秒定案），不能只凭「应该已经升级了」。④`status=batch` 且 `exit_code 0` 依然不代表成功（v1 就写死的规则），本次再次印证：只有逐项 `opened=true` 才算打开。⑤封装这类外部能力时，失败必须把**候选原因清单**打印出来（宁可说「不确定，可能是 A/B/C」，也不要只给一个最像的词）——本次 `purchase_check_failed` 的措辞直接把我往「基金不可买」上带了 20 分钟。
+
+## P-v1220 · 多文件聚合取「最新」掩盖最旧那份 + 季报口径被写成「手动轨」（2026-12-18）
+
+- **症状**：数据管理页「台账/资金平衡」显示最后更新 2026-12-14（看着只差 4 天），实际 `capital-balance.json` 停更 **86 天**（2026-09-23）、`watchlist-data.json` 停更 57 天（10-22），两个真滞后被 `ledger-import.json`（12-14）盖住；「投资逻辑三态快照」显示「状态未知」而文件里明明有 `adoptedAt: 2026-11-23`；「发现层候选登记表」显示「手工轨（未挂链）」但 `gen_discovery.py` 每天在串行组 `discovery` 跑（lastUpdate 12-18）；「持仓穿透·前十大重仓股」显示「手动轨」而同一条也在日更链里；「账户 XIRR 快照」每天被 `_embed_account_xirr.py` 改进页面，48 条 DMCONFIG 里却没有它。
+- **证伪路径**：①逐个读三份文件的 `updatedAt` 原文（不要读页面）——`capital-balance 2026-09-23T00:45:12.842Z` / `watchlist-data 2026-10-22` / `ledger-import 2026-12-14T14:29`，差异一眼可见；②读 `_gen_data_mgmt.py` 的 `_read_time()`（L270–276）确认 `time_files` 分支是 `d > best` 取 max；③用 AST 解析 `refresh_all.py` 的 `GROUPS` / `SERIAL_AFTER`，与 DMCONFIG 的 `script` 字段求交，得到「在链但写手动轨」两条；④`grep account-xirr index.html` → 只有两条注释、页面读内嵌 `window.ACCOUNT_XIRR`；再查 push 清单 42 项，无 `caifu/data/account-xirr.json`。
+- **根因**：三处口径各错一半。①**聚合口径**：一个条目由多份文件代表时，取 max 等于「只报最乐观的那份」，而滞后的定义恰恰是「最旧那份多久没动」。②**状态机缺口**：`lagStatus` 只有 ok/warn/late/manual，季报数据的「报告期」天生落后今天 30~120 天，用日频阈值判必红、用 `yellow=None` 又只会显示「手动轨」——两头都在说假话。③**说明与判定脱钩**：`track` 文案是手写的，没有任何机器校验；`push` 清单也是人工维护，漏一项不会报错（因为页面不 fetch 该文件）。
+- **修法**：①`_read_time(..., time_mode='min')`，`user_track` 显式声明 `time_mode='min'`，页面从此显示 2026-09-23「手动轨 86 天」；②`_lag(..., quarterly=True)` + 前端 `stMap.quarter = ['季报口径','ok']`，新增 `lagStatus='quarter'`（不超 red 即记季报口径，超 red 才 late），`fund_jjcc`（95/125）、`sm_ashare`（90/120）改用；③补 `account_xirr` 条目（`time=['to']`、3/5）+ push 清单 + 台账 `publish`；④`logic_state` 改 `time=['adoptedAt']`；⑤`discovery_registry` 改「日轨（组）」+3/7、`fund_jjcc` 改「日轨（组）·季报口径」。tag `fw2_v1220_dm_honest`。审计：`_audit_dm_v845` 49/49 drift 0、MANIFEST PASS 44、真渲染 49 行「季报 2」。
+- **教训**：①凡是「一组文件代表一个条目」，聚合方向必须显式写出来；默认取最新会让最旧那份永久隐身，而这正是用户最想看到的那份。②对一个按季/按月更新的数据集，用日频阈值判红和用 `None` 装手动，都是把「不知道」包装成「没问题」——正解是加状态，把「按披露节奏正常」明确说出来。③`track` 文案（给人看的）和 `yellow/red`（机器判的）必须同时改，只改文案等于没改（页面显示的是 `lagStatus`）。④「有生成器、有内嵌、有台账、但没进 push 清单」是最隐蔽的缺失：页面不 fetch 就不报错，直到某天需要备份件才发现线上没有。⑤本次仍**没有**给 `track` 文案加机器校验（技术上可行：AST 取组表 + 逐条比对），建议后续补一条审计，否则下一轮照样会写出「未挂链」。
+
+## P-v1219b · 「出数据」与「重嵌 index.html」拆在两个组，`--only` 局部重跑必留半成品 → push 被内联物料闸门拒发（2026-12-18）
+
+- **症状**：全量 `gate.py --check` **GATE=PASS**（14 组）、`verify_sync` 还没跑，`SKIP_GATE=1 push_gh_v39.py` 却 rc=1：`!! FPM 镜像内联副本与 fund-profiles.json 不一致（需重跑本脚本）` → `!!! 内联物料漂移闸门未通过，拒绝发布 !!!`。修复建议只有一句 `python _embed_v186_assets.py`。
+- **证伪路径**：①先确认不是「两份 JSON 天生不同值」——`_embed_v186_assets.py` 手工跑一遍，输出 `re-embedded: 5885636 B | mirror=1465 fpm=452290`，再 push 即可过闸，说明**产物本身没坏、只是内嵌副本旧**；②查「谁写 `fund-profiles.json`」=`_gen_profiles.py` / `fetch_pe_val.py`；「谁把它嵌进 `index.html`」=`_embed_v186_assets.py`，而后者挂在**串行组 `pe-val`**；③回看当天 `--only pool-weekly` 的日志，`_embed_v186_assets` 从未出现过——局部重跑只覆盖了并行组，串行组的重嵌没跟着走。④顺带核对组内顺序，发现 `market_screen.py` 排在 `pool-weekly` **组末**，`_gen_profiles.py` 在它之前 → 画像用的是上一周的池子。
+- **根因**：同一份用户可见产物（`index.html` 的 FPM 内联块）被拆成「并行组出 JSON」+「串行组做内嵌」两段，而 `--only` 的粒度是**组**。只要按组重跑，就必然出现「JSON 新、内嵌旧」的半成品窗口；hit 到 push 才会被发现，而 `SKIP_GATE=1` 只跳过 gate、**跳不过** push 内部的内联物料闸门（这正是它存在的意义）。另一半是纯顺序错：池子重建排在画像之后，等于画上一周的池。
+- **修法**：①当场补跑 `fetch_pe_val.py`（顺带把 017644 补进筛选池、11 只画像刷新 PE、`peDate=2026-12-17`）+ `_embed_v186_assets.py`，再 `_make_bundle.py`/`_gen_data_mgmt.py` 重打，以**最终字节**复跑 `hold_consistency,manifest,sec_daily,logic_state` 四组 → GATE=PASS，再推（master `cdca64d86aeb`）；②`refresh_all.py` 的 `pool-weekly` 组内顺序改为 `market_screen.py → gen_fund_overlap.py → _gen_profiles.py → 经理池 A/A1/B/C/D/E`（tag `fw2_v1219b_pool_order`，顺手删掉组末重复的 `market_screen.py`）；③在组内注释顶部固化一行「⚠ 局部重跑 pool-weekly 后必须补 `--only pe-val`」，并把本次被拦写进注释理由。
+- **教训**：①凡是「A 组产 JSON、B 组嵌 HTML」的链，`--only` 用法必须在代码旁写明配套组，否则下次照样踩；要么干脆让 `_gen_profiles.py` 末尾打印一行提示（未做，因为组内不能写 `index.html`）；②`GATE=PASS` ≠ 可发布——push 内部还有净值新鲜度软卡与内联物料硬闸两道，`SKIP_GATE` 只放行前者所需的时间；③组内脚本顺序不是「无所谓」：产出物互相消费时必须按依赖排，市场池→画像→经理池这条顺序错了，页面数字看着对、口径差一周，最难的正是发现。
+
+## P-v1219 · fund-basic 收缩 → 日频生成器删码 → 校验1「发布有、重算无」整组 FAIL（2026-12-18）
+
+- **症状**：全量 `gate.py --check` 在 `fund_daily` 组 FAIL：`[FAIL] 校验1 缓存重算 vs 发布逐日逐字段 180881/187536`，明细全是同一形状——`✗ 000614 2019-01-02 发布有、缓存重算无`，横跨 2019 起多个年份；而校验2（schema）与校验3（日↔月对拍 153802 行）都 PASS。
+- **证伪路径**：①`000614` 的 `data/_hist_cache/000614.json` 完好（v2、1934 根、2019-01-02 起），所以不是缓存被裁；②打印「发布件 code 集合」与「生成器 `fund_universe(fb)` 集合」：发布 106 只、universe **83** 只，差集 23 只且 `000614` 在内 → 重算里根本没有这些码，于是它们的每一天都被判「发布有、重算无」；③查这 23 只：全部 `fund-basic.json` 无档、`screen-pool` 无、持仓无，但 `_hist_cache` 全在且多数日更到 12-17 → 它们是「已出池但仍在维护」的基金；④`fund-basic.json` 的 `updatedAt=2026-12-18`、条目 83（原 106）→ 当天刷新把档案集合收缩了。
+- **根因**：`fund_universe` 的语义是「当前集合」（`FUNDS` 硬编码 ∪ `fund-basic`），而 `fund-basic` 的集合本身由页面入口（HOLDINGS_SEED / `code:'XXXXXX'`）派生，会随池子与持仓变化收缩。日频生成器按「当前集合」重写发布件、校验器也按「当前集合」重算 —— 两边同构本应一致，但**发布件是历史累积的（106 只）**，于是「生成器会删码、发布件还没删」这一过渡态被判成数据不一致。更麻烦的是：如果按当前集合真删，回测/历史曲线里那些已出池标的的日频序列就静默消失了。
+- **修法**：新增共用函数 `gen_fund_monthly.daily_universe(fb, root)` = `fund_universe(fb)` ∪ `screen-pool` ∪ **既有 `data/fund-daily.json` 的 code**；`gen_fund_daily.main()` 与 `verify_fund_daily.rebuild_from_cache()` 全部改调它（原先两处各自手拼 screen-pool，靠人工保持同构，正是漂移隐患）。重跑 `gen_fund_daily.py` 得 110 只 / 192254 行（多出的 4 只 `005550/012588/018229/019632` 来自 screen-pool，缓存均已存在），`verify_fund_daily` **PASS 192254/192254**。
+- **教训**：①「集合类」数据不要用「当前集合」重写历史发布件——要么显式声明「发布件是累积的」并让生成器并既有码（本次做法），要么在删码前先确认没有任何消费方；②校验器与生成器「同构」不能靠两处复制同一段 try/except，必须共用同一个函数，否则任何一侧改动都会变成假 FAIL 或漏检；③看到「发布有、重算无」先比起 code 集合，比逐日核对快得多——6655 处差异其实只是 23 只基金的整段历史。
+
+## P-v1218c · 有生成器却不在刷新链：数据集静默停更 19 天；显式 `--only` 会绕过周更闸门
+
+- **症状**：`handoff_check.py` 第 6 节「结构性盲区」常年报「手工轨 22 条 / 无生成器 8 条 / 滞后 >7 天 13 条」；`manager-pool.json` 的 `updatedAt` 停在 2026-11-29（19 天），而它的阶段元数据 `_mgr_v3_meta.json` 天天更新；`index-long.json`、`sec-daily.json`、`pb-ratio.json` 同样停滞，但页面看不出异常（模块照常渲染旧数）。
+- **证伪路径**：①用 AST 解析 `refresh_all.py` 的 `GROUPS` / `SERIAL_AFTER` 拿到真实在链脚本集合，再与 `docs/data-ledger.json` 的 `producer` 求交 → 44 条台账中**在链 21、不在链 23**，其中 `data_mgmt`（refresh_tail 生成）与 `nav_hold`（bundle 内部调 `gen_nav_hold`）是误报，真正的「有生成器却不在链」**13 条**：`sec_daily`(8 天)、`index_dd`/`index_val`/`index_long`/`pe_hist`/`v11_bt_data`(7 天)、`pb_ratio`(7 天)、`chan_hs300`、`account_xirr`、`fund_profiles`/`manager_pool`/`screen_pool`/`fund_overlap`(19 天)。②把 `index.html` 里 31 处 JSON 引用与台账 `artifact` 对照，**无「前端读但台账没有」的黑数**，所以问题只在生产侧，不在消费侧。③逐脚本单跑确认都能出数（`index_dd` 84s rc=0、`index_val` 12s、`pe_hist` 9s、`sec_daily` 39s、`v11_bt_data` 16s、`pb_ratio` 1s、`_gen_profiles` 131s、`market_screen` 254s），排除「脚本本身坏了」。
+- **根因**：三层。①**标注不等于约束**——台账把 `chain.type` 写成 `manual` 只是给人看的说明，没有任何机制阻止「有 `producer` 却不挂在链上」，于是新建脚本后忘了挂链也没人报错；②**带参脚本进不了链**——`run_step` 原先只支持「脚本名不带参数」，而 `gen_manager_pool_v3.py` 用 `sys.argv[1]` 决定阶段（A/A1/B/C/D），直接跑只写 META、不出 `manager-pool.json`，这就解释了「META 天天新、正式文件停 19 天」；③**成本让人放弃**——池子组合计约 12 分钟，日更不现实，于是长期靠「想起来才手跑」。
+- **修法**：①`refresh_all.py` 新增 4 个并行组（`sec-daily` / `index-val` / `chan` / `pool-weekly`）+ 3 个串行组（`pb-ratio` / `xirr` / `v11-bt-data`），共 13 条归位；②组元组支持第 4 元素 `every_days`，配 `data/_chain_marker.json` 做组级周更闸门（`pool-weekly` = 7 天）；③`run_step` 支持带参脚本（`script.split()` 拼 argv，日志名去掉空格），`gen_manager_pool_v3.py A/A1/B/C/D` 现在能顺序跑完并写出 `manager-pool.json`；④新增 `_SOFT_GROUPS`：东财/ttskill 依赖组的失败**不阻断其它数据发布**，但必须单独打印「软失败组 + 日志路径」，不允许静默；⑤`_ASOF_FILES` 扩到 21 项，收尾总表逐项点名 asOf；⑥台账 13 条 `chain` 改 `{"type":"group","name":<组 key>}`——**`name` 必须精确等于 `refresh_all.py` 里的组 key**，写成中文描述会让 `verify_manifest` 的 H5 直接 FAIL（首次改造就这么错了，13 项硬失败）；⑦**页面「轨道」列显示的不是 `track` 文本**：`_gen_data_mgmt.py` 里 `lagStatus` 由 `yellow/red` 算出，`yellow=None` 时返回 `status='manual'`，前端 `stMap.manual=['手动轨']` —— 所以只把 `track` 改成「日轨（组）」之后，明细行对了、磁贴仍显示「手动轨」。必须同时给这 12 条设 `yellow/red`（日频 3/5、周更 10/20），且**要理解副作用**：`index_long`（asOf 12-11）设了阈值立刻变「滞后·红」，这不是误报，而是把断供显性化。
+- **教训**：①「有生成器」≠「在自动链上」，排查停更先比「脚本集合」与「链步骤表」，比翻页面快得多；②任何依赖 `sys.argv` 的脚本，在 `run_step` 支持参数之前注定只能手跑，也就注定停更——新脚本要么写死默认阶段，要么先给链加 argv 支持；③软失败必须点名到脚本与日志，否则「跑完了但某项没动」会变成新的静默停更；④显式 `--only <组名>` 会**故意绕过** `every_days` 闸门（用户点名就跑），这不是 bug，但验收闸门时不能拿 `--only` 当证据，得跑默认全链看 `[SKIP]` 行。
+
+## P-v1218b · 缠论模块停在旧日期：手工轨不在自动链，且 12-11 那根收盘是盘中残值
+
+- **症状**：页面「宏观环境 → 缠论结构·沪深300」一直显示「行情截至 2026-12-11 15:00」「日K 5329 根」「估值 2026-12-10」，而当天全量刷新后其它模块都已到 12-17/12-18。
+- **证伪路径**：①台账里 `chan_hs300` 是 `chain.type=manual`、`verifiers=[]`，不在 `refresh_all.py` 的步骤表里 → 刷新**永远不会**动它（上一次手跑是 12-11 上午）；②把本地 5329 根与新浪 6000 根逐日对拍，只 5 根差 >0.05，其中 4 根在 2007 年（开收末位差异 0.20~1.93 点），第 5 根是 **2026-12-11 差 30.17 点**（本地 `high=open=3976.23`、`close=3959.58` 明显不合理）；③中证指数官网同区间返回 12-11 `open 3976.23 / high 3995.91 / low 3952.37 / close 3989.75`，且 12-14~12-17 与新浪完全一致 → 本地那根是盘中残值。
+- **根因**：两层。外层是**轨道问题**——手工轨数据集没有生产者挂在刷新链上，用户看到「没更新」时它其实从没被自动生成过。内层与 `P-v1218` 同型——盘中抓取的那一根（开=高=低=收=现价、量为盘中累计）一旦写盘就再没人覆盖，收盘后也没重跑，于是被永久当成 12-11 的收盘价，并向后污染分型/笔/线段/中枢/买卖点。
+- **修法**：①`gen_chan_hs300.py` 加 15:35 前剔除当日 bar（`fw2_v1218_chan_intraday_guard`）；②东财 `fetch_daily(tries=3)` 失败回退新浪 `fetch_sina()`（过滤 `open<=0`、volume 股→手）；③写盘前 `crosscheck_csindex(bars, days=15)` 用中证官网对拍，超差或覆盖不足 `SystemExit`；④`src.kline` 改为动态标注实际源 + 对拍结论；⑤重跑得 5333 根至 12-17、PE/PB 末点 12.69/1.34，只推 `caifu/data/chan-hs300.json`（`index.html` 零改动）。
+- **教训**：见「没更新」先查**轨道**（`chain.type` / 是否在 `refresh_all` 步骤表），再查数据本身；两者会同时出问题。同一根 K 线的「开=高」重复、`close` 又不等于任何一档，是盘中残值的指纹，照这个特征筛比逐日肉眼对更快。
+
+## P-v1218 · 盘中成交额残值跨日钉死：`同日取大` 只在同一天收敛
+
+- **症状**：`refresh_all.py` 在 `verify_macro.py` 挂 `MACROCHECK=FAIL`——`amtD_series` 末点 2026-12-15 = 7,246 亿，前值 12-14 = 13,997 亿，单期跳变 48.23% > 30%；同时 12-16、12-17 两天在序列里完全缺失。
+- **证伪路径**：①东财 push2his 日K（`f57` 成交额）同日权威值为 sh 649,506,498,289.50 + sz 702,039,323,837.88 + bj 9,094,816,757 ≈ **13,606 亿** → 7,246 亿是半天残值，不是真实缩量；②`amt_day_raw.json` 里 12-15 三所分项各约为权威值的 53%，正是「上午 10:38 抓取」的比例；③12-14 的 raw 值也比东财少 6.6%（13,997 vs 14,991 亿），属同类「15:11 收盘后三所全天值尚未发布完」的低值。
+- **根因**：`refresh_amt30.py` 的「同日取大」防的是**同一天内**盘中值被后续更大值覆盖，但它不区分「这天已经过去」——一旦当天此后再没刷新，残值就永久留在 raw 里，且 `backfill_gap` 只在日历间隔 >4 天触发（12-15→12-18 只隔 3 天），于是缺口与残值一起过闸。
+- **修法**：①`refresh_amt30.py` 新增 a2 段（tag `fw2_v1218_amt_intraday_quarantine`）：15:35 前把 raw 里的**当日行摘出**，该值只进 `macro.amtD.points` 作盘中点（`settled=false`，页面标注「盘中」），收盘后重跑才落全天值；②`_rebuild_amt_raw.py` 同步加「收盘前剔除当日行」并保留三道对拍（westock 56 日 0 超差、锚点 10-08=16,945 亿 / 09-11=19,872 亿）；③东财 push2his 全字段请求偶发 `RemoteDisconnected`（实测 3 次连续 RST 后第 4 次返回 599,580 B），`fetch_daily` 重试 3 → 8 次、退避 2s×n。
+- **教训**：「取大」类防抖只在同一时间窗内有效；跨窗口（跨日）必须**不落盘**而不是落一个「更大的」。凡日频序列的当日值，默认视为未结算，写盘口径要与 `settled` 标记同源。
+
+## P-v1215 · XIRR 期初偏低：`trade_list` 失败被 `or {}` 吞成 0 笔
+
+- **症状**：账户 XIRR 快照的 `opening` 长期停在 75,267.90（2025-10-31），与「期末 − 累计收益 + 净流出」对不上；2026-12-15 全量重扫后变成 169,173.75，`withdraw` 从 156,888.85 涨到 250,704.66、`nFlows` 22 → 48。
+- **证伪路径**：①`data/account-xirr.json` 的 `withdraw` 只覆盖部分年份 → 说明逐年 `trade_list` 有年份返回空；②同一脚本 2026-12-15 重跑 0 次 `_call_fail`、48 笔，说明不是接口永久不支持，而是**当时那几次调用失败被静默吞掉**。
+- **根因**：v1211 之前的写法 `d = R.ttskill_trade(...) or {}` —— 调用失败返回 `None` 时被当成「空结果」，脚本于是按「该年无外部流水」继续，反推出的期初自然偏低。v1211 加了 `_call_fail` guard（任一失败即 `SystemExit(2)` 且不写盘），但**旧快照没重算**，于是错值在页面上又存活了一个月。
+- **修法**：TRADE_QUERY 配额恢复后重跑 `python gen_account_xirr.py`（gate 后同字节 push），并把期初在页面标成「期初（反推）」——它是反推值不是账户快照，不标会被读成「账户从 16.9 万缩到 2 万」。tag `fw2_v1215_xirr_full_flows`。
+- **教训**：guard 只能防「新错值写盘」，防不了「旧错值继续被消费」。凡是加了 guard 的数据集，**当天就该重算一次并把新值发出去**，否则页面还在用脏快照。
+
+## 「份额不平」查到最后是在途赎回被丢掉了：卖出在途没有进页面（v1214 实测）
+
+- **症状**：096001 已于 2026-12-10 22:38 申请全额赎回 38.96 份，页面仍按正常持仓显示 107.00 元，既无「在途」也无「赎回」标识；用户只看到「份额不平」，容易误判成份额算错。
+- **证伪**：`ttskill invoke TRADE_QUERY --action trade_list`（body 里 `statu:"1"`）能拿到该笔 `businessType=卖出回银行卡 / 38.96份 / onWay=true`；而 `holdings-data.json` 里根本没有 `pendingSellShares` 字段 —— 说明是「没识别」，不是「算错」。
+- **根因**：`refresh_holdings_ttskill.py::_pending_from_trades` 旧版对卖出直接 `continue`（注释理由「在途卖出不是买入，不能计入 pendingBuy」），只聚合买入；`rebuild_shares_from_account` 也只吃 buy_map。于是「卖出在途」整条通道不存在。
+- **修法**：函数返回 `(buys, sells)` 双表；`fetch_pending_buys` 返回四元组；`rebuild_shares_from_account` 增 `sell_map`，落 `pendingSell*` 五字段；全额赎回（`_ss >= 份额*0.995`）置 `onWay=true / onWayNote='全额赎回在途，确认后清仓'`；前端 `holdRows()` 透出后在名称列加 chip、市值列加副行。tag `fw2_v1214_pending_sell`。**判据要点**：在途赎回不能进 `mv`，也不能进 `holdProfit`，它只解释「为什么账户份额与台账差一截」。
+
+## 刷新链末尾 `REFRESH_ALL_ABORT_DATAFETCH_FAIL`，唯一失败是 nky「末点陈旧 3 天」——其实是跨周末（v1214 实测）
+
+- **症状**：`refresh_all.py` 跑到最后报 `REFRESH_ALL_ABORT_DATAFETCH_FAIL`，`失败步骤: refresh_nky_hist.py`，该脚本日志写「与实时价偏差 >1% 且末点陈旧 3 天（疑似脏数据），不写盘」；但末点日期是 2026-12-11（周五）、实时价是 2026-12-14（周一）。
+- **证伪**：12-11 是周五、12-14 是周一，中间只有周末两天；日经周末不开盘，所以「陈旧 3 天」是日历日口径的产物，不是数据缺口。偏差 1.94% 来自「周五收盘 vs 周一盘中」，属预期滞后。另注：日志里那行 `失败步骤(注入 REFRESH_BAD_STEPS)` 是 `refresh_all.py` 自己的失败汇总机制（第 400 行），**不是有人设了环境变量**，别去清 env 浪费时间。
+- **根因**：`cross_check_live()` 用 `(today − last_d).days` 的日历日差与阈值 2 比较，跨周末必超。
+- **修法**：新增 `_weekdays_after(d0, d1)` 按工作日计陈旧（周末不计，阈值仍 2）；打印同时给日历日与工作日两个数便于判读。**禁止**用「放宽 1% 价格容差」来绕（那会把真脏数据也放过去）。tag `fw2_v1214_nky_stale_tradingday`。
+
+## P2 · 断言子串被自己的注释命中（v1212 实测）
+- **症状**：给「旧写法已删除」加 `assert "idx-group" not in s` 类断言后审计 FAIL，但用浏览器看页面明明已经没有组头行。
+- **证伪**：`Select-String index.html -Pattern "idx-group"` 只剩 2 处，全在本次新增的 `<!-- fw2_v1212_hold_flat ... -->` 说明段里（说明段为讲清下线内容而引用了旧写法）。
+- **根因**：断言直接跑在「含 HTML 注释的全文」上，注释里提到 ≠ 代码里还在。
+- **修法**：`s_code = re.sub(r"<!--.*?-->", "", s, flags=re.S)` 后再断言；若旧样式确已无引用（如 `.idx-detail` 5 条 CSS），连样式一起删，别留死 CSS 让断言二选一。
+
 # 踩坑台账（PITFALLS）
 
 > 按**症状**索引，不按时间。每条给「怎么证伪 → 根因 → 修法 → tag」。
 > 新增一条的判断标准：**下次遇到同样症状，能靠这条少走 30 分钟**。
 > 症状优先写页面上/日志里看到的那句话，别写成抽象结论。
+
+## P0 新加一张图「画不出来」，而且同卡后面的图也全空：函数放进了内层作用域（`ReferenceError`，v1211）
+
+- 症状：破净率卡上新加的 `#mcPb10y` 区域高度 120px 但 `getOption()` 里 `xAxis.data.length = 0`；用 `Runtime.evaluate` 手动 `typeof bpWkOpt` 得到 `undefined`，手动调用抛 `ReferenceError: bpWkOpt is not defined`。更隐蔽的是：报错点在 `cpb.setOption(...)` 之后，**该块后续的社融/CPI/汇率等图全部不再绘制**，而这些图「本来就是空的」很难被单独发现。
+- 证伪：在页面里判 `typeof <新函数名>`（不要只看源码里有没有 `function X(`）；再对每个 `#chartId` 读 `echarts.getInstanceByDom(el).getOption().xAxis[0].data.length`，长度 0 才是真空，`getBoundingClientRect().height` 有值不算画出来。
+- 根因：`bpWkOpt` 写在了 `smLineOpt` 旁边的**内层函数作用域**（那里有 2 空格缩进的包裹函数），而估值全景的绘制块在另一个函数里，取不到；`check_js` 只做语法解析，不解析跨作用域引用，所以照样 ALL OK。
+- 修法（tag `fw2_v1211_bp_10y`）：把 `bpWkOpt` 提到**顶层**（紧接 `chartOf()` 之后、缩进 0），两处绘制点都能取到。教训：**跨模块/跨绘制点共用的 option 构造器一律放顶层**；新增图表后必须做「代码存在 → 实例有 option」两级核验，别只截图看有没有框。
+
+## P0 窄屏整页向右溢出、文字贴边被裁且没有省略号：单列 grid 用了 `1fr`（min-content 撑宽，v1211）
+
+- 症状：538 宽度下「资金与杠杆情绪」页整页内容向右溢出被裁（标题、hint 全被切断，没有 `…`）；`document.body.scrollWidth` 却仍等于 `innerWidth`（因为外层有横向滚动容器），所以「docW==innerW」这条常规断言查不出问题。
+- 证伪：不要只看 `docW`，要在页面里找「`scrollWidth > clientWidth + 2` 且有宽度的元素」并把 `#macroBody` 到卡片的祖先链宽度打出来；再对卡片里的 `#chartId` 读宽度——本例卡片被撑到 817px，而容器只有 479px。
+- 根因：`#smFlatGrid` 原写法 `grid-template-columns: 1fr`，`1fr` 等价 `minmax(auto, 1fr)`，下限是**内容最小宽度**；卡头 `<h3>+<span class="hint">` 里长文案不换行，最小宽度把它顶到 800+，整列跟着变宽，页面被撑出可见区。
+- 修法：网格改 `grid-template-columns: minmax(0, 1fr)`（下限归零，长文案自然折行/省略）。教训：**任何单列网格装长文案卡，`1fr` 一律写 `minmax(0,1fr)`**；窄屏验收除 `docW` 外必须扫一遍超宽元素，否则「不溢出」只是假象。
+
+## P0 外部接口失败被 `or {}` 吃掉，脚本退出码 0 却写出「0 笔流水」的假数据（XIRR，v1211）
+
+- 症状：`gen_account_xirr.py` 打印 `外部流水 0 笔`，产物 `pct=1.1997 / nFlows=0 / opening=20467.6`，退出码 0；文件只有 754 B（正常几百笔流水不会这么小），且 `opening` 恰好等于 `total − 累计收益` 的反推值。
+- 证伪：直连 CLI 看 stderr——`rc=1`、stdout 空、`HTTP 429: {"detail":"skill 每日调用次数已达上限"}`；再看 `nFlows=0` 与 `opening` 是否为反推值，两者同时成立即为「失败被当成空结果」。
+- 根因：`ttskill_trade(...) or {}` —— 失败返回 `None`，被合并成空 dict，随后 `rows=[]` 被当成「确实没有流水」，XIRR 退化成区间总收益率，**并且照样写盘覆盖了好快照**。
+- 修法（tag `fw2_v1211_xirr_guard`）：每次 `trade_list` 调用判 `None` 记 `_call_fail`，任一失败即 `SystemExit(2)` 并打印「常见原因 HTTP 429 每日配额上限；本文件不写」；`ACCOUNT_PROFIT` 两个 invoke 包 try/except；`len(rows) < 5` 也中止。实测 27 次失败 → `ABORT`、`rc=2`、`fileUnchanged=True`。被写坏的 JSON 从页面内嵌 `window.ACCOUNT_XIRR` 还原（Pages 上 `caifu/data/account-xirr.json` 是 404，别指望从线上拉）。教训：**「取数失败」与「确实是空」必须分开表达，写盘前先判失败计数**；退出码 0 永远不是数据正确的证据。
+
+
+## P0 换口径后序列「点数够、末点却是旧口径」：`merge_hist` 把旧历史无条件追尾（破净率 250 点里混着 4.0%／两处断崖，v1210）
+
+- 症状：`macro-data.json` 的 `sentiment.brokenPct.points` 看着有 250 点、长度过关，但**末点是 `2026-12-11 = 4.0`**，序列中还有 `2026-11-07`、`2026-11-09` 两个 `4.0` 断崖——曲线图上表现为「平滑爬升后突然掉到 4% 又跳回」。审计只查「长度 ≥200、末值==value」时这种尾巴能直接混过去（v1209 的断言就没拦住）。
+- 证伪：把 `points` 按日期排序后打印相邻两点的绝对差，任何 **>3pp** 的跳变都去查该日期在两套源里的取值；再看「末点日期是否等于 `asOf`」——本例末点日期 12-11、`asOf` 12-10，本身就说明末点不是这条序列该有的点。
+- 根因：`gen_macro_sent.py` 的 `merge_hist` 在「新卡自带序列优先」之后，仍把**旧历史里所有未出现在新序列的日期**无条件追加。破净率换源前是东财 clist 前 100 只口径（`4.0%`／`破净 4/100 家`），换源后旧点没有对应日期就全被当作「补缺」塞到尾部，形成新口径序列被旧口径尾巴污染。
+- 修法（tag `fw2_v1210_bp_hist_cut`）：`if base:` 时先裁 `hist = [p for p in hist if p[0] < base[0][0]]`，即**旧历史只补新序列起点之前**，新序列覆盖区间内一律以新源为准。重跑 `SENT_ONLY=breadth` 后 pts=250、首点 `2025-11-27 5.73`、末点 `2026-12-10 11.08`、min 4.58／max 13.25、断崖点为空。
+- 教训：**换数据源时，「合并历史」必须同时定义「新序列覆盖区间内旧点一律作废」**，只做「新序列优先 + 旧点补缺」会把旧口径带回来；审计除了长度与末值，必须加「末点日期==asOf」和「相邻差≤3pp」两条，否则点数够就能过。
+
+## P0 破净率长期显示 4.0%／「破净 4/100 家」：东财 clist 每页恒 100 条，`len(diff) < 500` 首屏即收工（v1209）
+
+- 症状：市场情绪页破净率磁贴 `4.0%`、复核行「破净 4/100 家」，与常识（全 A 破净率约 10%）相差一个量级；`_audit_sec_daily_v877.py` 的「Y≥1000」断言长期红。
+- 证伪：直接打 `push2.eastmoney.com/api/qt/clist/get?pn=1&pz=1000&fs=m:0+t:6...` 看 `data.total` 是 5900+ 而 `data.diff` 只有 100 条；再把 `pz` 换成 500 仍返 100 条 —— 说明 **pz 不生效、服务端每页恒定 100**，而代码的 `if len(diff) < 500: return rows` 在第一页就 `return`，等于「只统计成交额前 100 只」。
+- 根因：v877 当年只把「空页才停」修到了 `em_rows()`，`push2_clist_ashare()` 这条分页同款判据漏改（复制粘贴式缺陷），且审计写死数字后整片假红没人再跑，缺陷存活至今。
+- 修法（tag `fw2_v1209_clist_paging`）：一律 `pz=100`、只有空页才停、用 `data.total` 校验是否拉满（拉不满返回 None，不拿残缺样本充数）、再兜 `<1000 家` 绝对下限；审计改成「家数 ≥1000 / detail 的 X÷Y 与 value 自洽」的语义断言，并注册进 `gate.py`（数据集 `sec_daily`）。
+- 补充：修完代码也不代表当天能拿到数 —— 东财 `push2` 整域会对本机 IP 限流（HTTP 000／`curl` exit 56，而 `quote` 与 `datacenter-web` 仍 200）。此时破净率改用 akshare `stock_a_below_net_asset_statistics()`（乐咕直连、日频全市场，2026-12-10 = 579/5224 = 11.08%），tag `fw2_v1209_bp_akshare`；CR10 仍只能靠 clist，取不到就 `available=false`，**不要拿前 100 只的占比当全市场**。
+
+## P1 产物文件已更新、页面读数不动（PB10Y 停在前一周；brokenPct 还是旧的 4.0）—— 内嵌快照有两层，只改数据文件不够（v1209）
+
+- 症状：`data/pb-ratio.json` 末点已是 `2026-12-13 / 11.08`，页面破净率卡仍显示 `2026-11-01 / 9.74`；`data/macro-data.json` 的 `sentiment.brokenPct.value` 已改 11.08，卡上「复核」仍是 4.0。
+- 证伪：真渲染探针里同时读三个对象 —— `window.PB10Y.pts` 末点、`window.MACRO_SNAP.sentiment.brokenPct`、`state.macro.sentiment.brokenPct` + `state.macroSrc`。若后两者与前者不一致，就是内嵌层没同步：`PB10Y` 是**人工整段替换**的字面量；`state.macro` 来自 `mbGet('macro')` → `data/meta-bundle.json`（`macro` 副本），其 `macroSrc` 显示「种子」，只有 `__mbp` 拿不到时才回退 `window.MACRO_SNAP`（“内置快照”）。
+- 根因：页面消费的是**内嵌副本**（`window.PB10Y` / `window.MACRO_SNAP` / `meta-bundle.json` 三处），生成器只写 `data/*.json`，没有任何一步把它们串起来；此前靠人工记得去跑，一忘就静默滞后。
+- 修法：①新增 `edit_work/_embed_pb_ratio.py`（括号配平替换 + 写回后从文件重新解析比 pts 数/末点/genAt，`EMBED_PB10Y=OK` 才算过）；②顺序固定为 `gen_pb_ratio.py` → `_embed_pb_ratio.py` → `_rebuild_macro_snap.py` → `_make_bundle.py`；③`docs/data-ledger.json` 的 `pb_ratio` 条目把 `_embed_pb_ratio.py` 写进 producer 并在 note 里写明「改完产物必须内嵌」。
+- 教训：**数据链的“最后一公里”是内嵌**，任何「页面显示旧值」的报障，先比内嵌副本与产物文件的末点，再怀疑取数。
+
+## P1 推送 `PUSH=OK` 后 Pages 仍返回旧 JSON（bundle 830,656 B／破净率 4.0%／18 点），约 3 分钟后才切新（v1209）
+
+- 症状：`push_gh_v39.py` 打印 `PUSH=OK`、`verify_sync --gh-only` 也 PASS，但 `https://.../caifu/data/meta-bundle.json` 仍是旧的 830,656 B、`brokenPct=4.0`／18 点；同一时刻 `raw.githubusercontent.com` 取同一路径已是新的 826,803 B／11.08／250 点。
+- 证伪：**同时**取三处并对体积 —— 本地文件 `Get-Item`、`raw.githubusercontent.com/.../master/...`、`andylauxiaoyang.github.io/...`。若本地与 raw 一致、只有 Pages 不一致，就是 Pages 部署（build）或 CDN 未切，不是推送失败、也不是产物写错。
+- 根因：GitHub Pages 是「commit → build → 发布」的异步链，`PUSH=OK` 只证明 commit 成功；Fastly 层按 URL 缓存，带随机 query 也只是绕开 CDN 命中、绕不开尚未完成的新部署。
+- 修法：带随机 query 轮询（脚本 `D:\Temp\poll_pages_mb_v1209.py`），每 20s 一次、最多 20 次，直到体积与关键字段都变；本次第 7 次（约 2 分半～3 分）翻新。**不要在 3 分钟内判「发布失败」并回滚或重推**（重推会制造无意义 commit）。
+- 辅助判据：`index.html` 的徽标往往比 `data/*.json` 先翻新（不同缓存键/不同构建时序），所以「徽标已是 v1209」不能证明数据文件也新了，必须逐个核对数据文件的关键字段。
+
+## P2b 闸门在 `verify_macro` 报 `ModuleNotFoundError: No module named 'requests'`（用了沙箱 python 而不是系统 py）
+
+- 症状：`python edit_work/gate.py --check` 在 `macro` 组报 `[FAIL] rates_official 抓取失败 ModuleNotFoundError("No module named 'requests'")`，同一轮 `nky` 也 FAIL；但前一日全量 gate 是 13 组 PASS。
+- 证伪：分别执行 `py -c "import sys,requests;print(sys.executable)"` 与 `python -c "import sys,requests;print(sys.executable)"`。若前者是 `...\Programs\Python\Python312\python.exe` 且 requests OK，后者是 `...\sandbox_runtime\bases\...\python\python.exe` 且 ModuleNotFoundError，则是解释器选错，不是数据/网络故障。
+- 根因：本机 `python` 命中豆包沙箱 runtime 的 Python，未装 `requests`；`py` 命中系统 Python 3.12，装有项目依赖。`gate.py` 用 `sys.executable` 拉起子校验器，所以父进程用哪个解释器，子进程就用哪个。
+- 修法：本项目所有 gate / 生成器 / 校验器统一用 `py`（README 命令也是 `py gate.py --check`）。不要用 `python`，也不要给沙箱 python 装包来绕过。
+- 别碰：不要把 `requests` 缺失误判成宏观数据源失效，不要因此改 `verify_macro.py` 的抓取逻辑或把该项设成软失败。
+
+## P2c 闸门 `rates_official` 报 `HTTPError 404 Not Found`：财政部旧 CSV 路径全年份下线（v1187 迁静态归档）
+
+- 症状：`py gate.py --check` 的 `macro` 组只有 `rates_official` FAIL，报 `抓取失败 HTTPError 404 Not Found`；`verify_macro.py` 其余 24 项 PASS。
+- 证伪：直接请求旧地址 `.../interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_yield_curve&field_tdr_date_value=2026&page&_format=csv`，2024/2025/2026 均 404；但 `.../interest-rates/TextView?type=daily_treasury_yield_curve&field_tdr_date_value=2026` 仍 200，页面脚本里 CSV 下载地址已改为 `daily-treasury-rate-archives/par-yield-curve-rates-<年>.csv`。
+- 根因：美国财政部把每日国债收益率 CSV 从 `daily-treasury-rates.csv/<年>/all?...` 迁到静态归档目录 `daily-treasury-rate-archives/`，旧路径不再返回文件；不是网络被墙、也不是宏观数据错。
+- 修法：`verify_macro.py` 的 `fetch_treasury(year)` 改请求 `https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-<year>.csv`；`sources.json` 的 `treasury_csv.url` 同步改新地址。解析仍按表头 `2 Yr` / `10 Yr`，判据不变。
+- 验收：2026 归档 CSV 200 / 18,659 B；`py verify_macro.py` 25 项 FAIL 0，`rates_official` 命中官方 `2026-11-03`、`macro=(4.61,4.95)`；`MACROCHECK=PASS`。
+- 别碰：不要因为 404 就把 `rates_official` 设成软失败或删掉；不要退回理杏仁做唯一源；不要把新归档路径写成写死 2026，按年份拼。
+
+## P2d `refresh_nky_hist.py` 只刷 points、不刷 `macro.val`：跨两个会后 `nky_live_cross` 必 FAIL（v1187 同轮补实时快照）
+
+- 症状：发布时 `gate.py` 的 `nky` 组突然 FAIL 2 项：`nky_last_3src` 报序列末点 `60070.75@2026-11-30` 对上新浪/东财昨收 `60355.85` 不一致；`nky_live_cross` 报 `macro.val=59826.95` 对实时 `60631` 偏离 1.33%。十几分钟前同一全量 gate 还是 PASS。
+- 证伪：读 `macro-data.json` 的 `nky.val`、`nky.ts`、`points[-1]`；`ts=2026-12-01 08:59` 但 `val=59826.95`（11/28 收盘），而 `points` 止于 11/30，实时已到 12/02。`refresh_nky_hist.py` 原逻辑只校验 `val` 与末点偏差 ≤1%，不负责更新 `val`；偏差 0.4% 小于阈值，所以看不见。
+- 根因：日线刷新与实时快照是两个生产者。`refresh_nky_hist` 只写 `points/freq/histAsOf/histSrc`，`val` 仍由 `refresh_amt30`（东财 push2delay）或 `gen_macro_snap`（新浪）写；只跑前者会把 `val` 留在旧会期。`verify_nky` 在跨会期时要求 `val` 等于实时价或上一确认收盘，旧 `val` 两条都不满足 → FAIL。
+- 修法：`refresh_nky_hist.py` 新增 `fetch_quote()`（东财 `100.N225`，push2delay 首选 / push2 兜底，字段 `f2/f3/f4/f15-f18/f124` 除以 100），在刷 `points` 前同轮 `nky.update(quote)`；`changed` 初值保留 quote 变更，写盘后照常跑 `fix_v55b_snapshot` / `check_js` / `gate_hook('nky')`。`val` 仍以实时源为准，不手写。
+- 验收：`py refresh_nky_hist.py` 输出 `val=60632.73`、243 点至 `2026-12-01`；`NKYCHECK=PASS` 6/6（`nky_last_3src` 同会期一致、`nky_live_cross` val 0.00%）。周线回归 38/52 命中、2 值不符、12 无覆盖，属既有软告警。
+- 别碰：不要只刷 `points` 就发布；不要把 `val` 写成 points 末点（会把实时价改成收盘价）；不要因周线软告警阻断（阈值不变）；不要用快照 `nky.ts` 判会期，必须用本次抓取的东财报价时间 f86。
+
+## P0 黄金 000307 长期显示 140.14 份 / ¥360.19，账户实际 432.49 份；多只基金份额停在 10/29（v1187 账户市值重建）
+
+- 症状：我的持仓里 `000307` 显示 `140.14 份 / ¥360.19`，页头账户市值却是 12/01 快照；用户账户同一只约 `432.49 份 / ¥1,111.59`。多只基金份额/成本停在 10/29 对账单，`pendingBuy` 合计 2,687 元，看起来像一大笔在途。
+- 证伪：①读 `holdings-data.json` 的 `000307`：若 `shares=140.14`、`cost=400.28`、`pendingBuy=751.40`，而 `marketValue≈1,111.59`，先算 `shares×nav` 是否正好 360.19；②读 `data/ttjj_bill_clip.txt` 正文日期是否为 10/29、`000307` 是否 140.14 份；③查 10/29 后 `TRADE_QUERY statu=2` 的 confirmed 买入：10/23 69.30、10/27 70.84、11/16 145.71、11/18 146.64，合计 432.49 份 / 1,200 元；④查 `TRADE_QUERY statu=1`，只有 3 笔 30 元（020712 10 / 016452 20），没有 751.40。若 ①的 pending 远大于 ④，说明差额是「已确认未重建份额」的市值，不是在途。
+- 根因：账户 `marketValue` 是 12/01 快照，`shares/cost` 只在 10/29 对账单时重建；前端 `holdRows()` 以 `qty×nav` 为唯一真源，`buildRows` 又把 `qty×nav` 放在 `marketValue` 之前，于是 `140.14×2.5702=360.19` 压住了账户市值。旧 `refresh_holdings_ttskill.py` 约 L543–551 用 `_pend=total−Σ(shares×nav)` 写 `pendingBuy`，把「已确认但未重建的份额差额」误标成「在途买入」；而 `refresh_holdings_group.py` 只有「有新对账单」才走 `rebuild_holdings.py`，否则只刷净值，份额永远停在 10/29。
+- 修法：①P0 一次性重建：非现金 `truePending=该代码 statu=1 申请金额合计`；`shares=(marketValue−truePending)/nav`；`cost=marketValue−truePending−constantProfit`；`pendingBuy=truePending`；现金 `shares=cost=marketValue`、`nav=1`。②根因：`refresh_holdings_ttskill.py` 新增 `fetch_pending_buys / rebuild_shares_from_account`，每轮先查真实在途再重建，删除「差额写 pendingBuy」；`accountSyncedAt` 在 total 查询后立即写；`refresh_holdings_group.py` 的新对账单分支先 `rebuild_holdings.py`，随后**必跑** `refresh_holdings_ttskill.py` 对账。③前端只透传 `pendingBuy/sharesAsOf`，KPI 拆成「持仓市值（确认份额）/账户市值（含在途）/份额基准/净值日」，不改 `holdRows()` 的 `shares×nav` 唯一真源。tag `fw2_v1187_hold_rebuild`。
+- 验收：000307 `432.49 份 / 成本 1,200.00 / 市值 1,104.19 / −7.98%`；12/02 13:04 `total=21,278.33`、`Σshares×nav=21,248.33`、`pendingBuy=30.00`、`Σcost=20,707.24`；页面合计「¥21,248.33＋在途 ¥30.00＝账户 ¥21,278.33」。真渲染 `errs=[]`；`check_hold_consistency` PASS=9 / WARN=2 / FAIL=0。
+- 别碰：不要用 `total−Σ(shares×nav)` 反推 `pendingBuy`；不要把 `pendingBuy` 差额当作真实在途；不要在新对账单分支只跑 rebuild、不跑 ttskill 对账；不要把 `marketValue` 放回 `buildRows` 第一优先。TRADE_QUERY 每日限额超限返回 `HTTP 429: skill 每日调用次数已达上限`，此时读 `data/tt_pending_YYYYMMDD.json` 当日缓存，不能把“查询失败”当成“在途为 0”。
+
+## P2 参数母版分组标题横贯表格左侧：右侧大片空白，明细看不清「这行属于哪一组」（v1184 主从 → v1185 全量直出）
+
+- 症状：用户截图红框圈出 `资金与建仓`、`市况联动（勾本项时以本项为准）`、`纪律开关（括号内为默认态）` 三行，问「红框的内容挡在表格左边，右边展示它的明细」；1440 下分组行 `colspan=6` 只占左侧文字，右侧留白，表格像被切成两截。
+- 证伪：在真渲染里读 `#btDrawer .bt-param-group` 的 `colSpan` 与行宽；若 `colspan=6` 且该行占满整表、下一行参数却只从第二列开始，属结构问题，不是列宽问题。再读 `#btDrawer .bt-param-group` 数量，应为 6 组；若为 0 说明分组行已被别处删掉。
+- 根因：`_pg(t)` 沿用 v1010 的「分组标题行」做法，直接输出 `<tr class="bt-param-group"><td colspan=6>组名</td></tr>`；表格化后每行参数有 6 列，分组行仍是横贯整行的标题，视觉上像“挡在表格左边”。
+- 修法：`btParamMdBuild(host)` 做 DOM 后处理：①分组行 `display:none`，不删 DOM；②按 `.bt-param-group` 收集后续 `.bt-param-row` 到 6 个组；③插入 `.bt-md`（154px 左栏 + 右侧），左栏按钮 `组名 + 行数`，右侧只显示当前组；④点击只切 `display`，不重渲染，`BT_MD_ACTIVE` 恢复当前组；⑤**参数行全部保留在 DOM**，否则 `btCollectDom` 只收当前组、保存会丢参数。**v1185 后续（用户「不需要点击展示，直接展示即可」）**：撤掉左栏按钮与 `BT_MD_ACTIVE`，改成单表 7 列——首列 `td.bt-md-glabel` 用 `rowSpan=本组行数` 承载组名 + `N 项`，右侧 6 列明细全部直接铺开；分组行仍只 `display:none`，42 行全留 DOM；`btParamsHtml` 表头 / `colgroup` 同步 7 列（154/190/200/130/100/120/auto，`min-width:1040px`），`_pg` 的 `colspan` 从 6 改 7。tag `fw2_v1185_bt_param_all_groups`。
+- 验收：1440/538 真渲染 `errs=[]`；左栏 6 组 / 42 行（3/2/16/6/1/14）；点「纪律开关」→ 16 个可见行；`btCollectDom` 仍收全 47 个 `btIn_*` 控件，改 `baseRatio` 后 `fw2_bt_plan` 正确落盘，切组后值仍在。tag `fw2_v1184_bt_param_master_detail`。**v1185 验收**：1440 `ver=v1185 docH=1600 errs=[]`、`#btDrawer 1158×2754`、表格 1130×2678，6 个 `.bt-md-glabel` / 42 行全 visible；538 `ver=v1185 docH=7448 docW=529 innerW=538 errs=[]`、表内横滑无页面横溢；改 `baseRatio=31` 后 `fw2_bt_plan.baseRatio=31`，`btIn_*` 仍 47 个；四项静态闸门 PASS，线上 5,804,210 B 与本地 SHA256 一致。**别碰**：不要为了省 DOM 只渲染当前组；不要把分组行从 DOM `remove()`；不要把 `btSave` 的收参范围改成 `#btDrawer .bt-md-right`；不要在 v1185 之后又加回点组按钮。
+- 补充：`bt-param-row` 的 42 行里有 5 行是「一个勾选 + 一个数值」双控件，所以 `[id^=btIn_]` 是 47 个而不是 42 个；验收要查控件数，不要只数行数，否则会误判“少收 5 项”。
+
+## P1b 「配置回测参数」一点就跳到策略执行页；或复制参数表后与母版串档（v1186 内联 ⑧-B）
+
+- 症状：用户在「策略执行 → 配置回测」点顶部「修改参数 → 配置回测参数」，页面直接切到「策略执行 → 回测参数」，回不到当前回测页；或把参数表复制到当前页后，改内联值却写进了 `fw2_bt_plan`，母版跟着变。
+- 证伪：①读按钮 `onclick` 是否仍为 `window.btCfgGo('hold')`；若是，说明还是跳转版。②展开后数 `#btInlineCfg [id^="btInl_"]` 与全页 `[id^="btIn_"]`：若内联控件也叫 `btIn_*`，说明复制了母版 id，`btCollectDom` 会串档。③改一个内联值后读 `localStorage.fw2_bt_hold` / `fw2_bt_plan`：B 档只应写前者，后者应保持原值或 `null`；若 `fw2_bt_plan` 被改，说明 `btSave` 吃了全局 `__btCfgScope`。
+- 根因：v1186 之前按钮 `onclick="window.btCfgGo('hold')"`，`btCfgGo` 的职责就是切页签 + 滚动到参数母版；参数表唯一渲染入口 `btParamsHtml(cfg)` 硬编码 `btIn_*`，`btCollectDom` 全局收 `[id^="btIn_"]`，直接复制必然同 id、同 scope。
+- 修法：①`btParamsHtml(cfg,opt)` 加 `opt.prefix` / `opt.scope` / `opt.noRunBar` / `opt.noExtra` / `opt.noLcp`，默认路径不变；内联档传 `prefix:'btInl_'`、`scope:sc`，返回串里的 `btDrawer` 根替换为 `btInlineDrawer`。②按钮改 `id="btInlineBtn"`、`onclick="window.btCfgGo.inline('hold')"`，不再调跳转版。③新增 `btInlineToggle / btInlineCollect / btInlineSave`：以 `btCfg(sc)` 为底 + 内联控件覆盖；保存 `btSave(c, sc)` 显式传 scope，B 写 `fw2_bt_hold`、C 写 `fw2_bt_custom`。④内联容器 `#btInlineCfg data-open=0` 默认收起，不改变初始页高。tag `fw2_v1186_bt_inline_params`。
+- 验收：1440 点击后 `data-open=1`、`btInl_*` 43 个 / `btIn_*` 0 个、标题「参数表 · ⑧-B 配置回测参数」、6 组全显；改 `btInl_baseRatio=31` 后 `fw2_bt_hold={"baseRatio":31}`、`fw2_bt_plan=null`；执行 `window.btCfgGo('plan')` 后母版仍 `#btDrawer` 1 / `btIn_*` 47 / `btInl_*` 0。538 `#btInlineCfg` 宽 509 内表横滑、页面无横溢。线上 v1186 / 5,808,289 B / SHA256 `0BA5358D...B193` 与本地逐字节一致。
+- 别碰 / 探针坑：不要恢复 `btCfgGo('hold')` 跳转；不要给内联表 `btIn_` 前缀；不要写第二套可编辑 ⑧-A；不要动 `btSave` / `btScopeDiff` / `btCfgScope` / 三个存储键。探针点击若在 1.2 秒内执行，页面可能还没重建，会误判“按钮无效”；应在 `--wait` 之后用 `--js` 调 `document.getElementById('btInlineBtn').click()` 再核 `data-open`。
+
+## P1 用户问「49 项为什么要隐藏」：折叠状态把“无状态”当关闭，移表后文案还写“下方”
+
+- 症状：用户发来展开后的「全部参数对照（49 项 · 只读）」截图问「这49项为什么要隐藏呢」；页面首次进入时 `<details id="btAllCmpBox">` 没有 `open`，必须手动点 summary 才展开。把表移到编辑表之后，表内仍写「改值在上方…」/「见下方逐只表」，方向说反。
+- 证伪：在 1440/538 真渲染读 `document.getElementById('btAllCmpBox').open` 与 `#stp-param[data-cmp-open]`；若 `open=false` 且 `data-cmp-open` 为空，不是表格没生成，是折叠状态判定把空值当关闭。再 `Select-String '见下方「自选组合|在下方「组合级参数'`，能直接抓到移动后未改的文案。
+- 根因：v1180 为省首屏空间，用 `wasOpen = state === '1'`；`state` 为空（首次进入 / v1182 遗留空字符串）就返回 false，等价“默认藏”。后来把表移到编辑表之后，只改了 summary 与一处说明，表尾与 ⑧-C 行仍保留“下方”。
+- 修法：①`var isOpen = !(_cmpState === '0')`，只有用户主动收起写的 `'0'` 才关闭，无状态/`'1'` 都展开；②`ontoggle` 写 `this.open?'1':'0'`，重建后仍能恢复收起；③`renderBtParamPane()` 先编辑表、后 49 项表，并在页签行加「参数对照（49 项 · 只读）↓」`scrollIntoView`；④全表搜「下方」把指代编辑表的改成「上方」。tag `fw2_v1183_bt_scope_matrix_visible`。
+- 验收：1440 编辑表先出、49 项表 `open=true` / 58 行；538 真实点击进入参数页 `open=true`、`docW=529 / innerW=538` 无页面横溢；`check_js` / `check_html_comments` / `check_globals` / `_audit_plan_merge_v895` 全 PASS。**别碰**：不要再把“无状态”当关闭；不要把表移回上方却不改文案。
+
+## P0 QDII 月末净值停在 11-27：月频/日频/持仓互相打架，双源比对假红
+
+- 症状：`gate.py --check` 在 `fund_monthly` 的 `verify_dual_source` 报 `DUALSOURCE=FAIL`，起初只有 `017436`（发布 1.8967 / 源 A 1.9414）与 `019155`（1.3225 / 1.3520）；强制刷新缓存后暴露 **31 只 QDII 的 2026-11 月末净值全部只到 11-27**。重生成若拉到 12-01 当日值，还会把 `incompleteMonth` 从 2026-11 推进到 2026-12，令 11 月被当成完整月，双源把「东财 11-27 / 新浪 11-30」硬判失败；`push` 的 C07 也会报 `navDate=2026-11-30 ≥ 序列末点 2026-12-01`，因为 `fund-daily` 已到 12-01、持仓仍 11-30。
+- 证伪：先查 `data/_hist_cache/<code>.json` 的 `end` 与 `fund-monthly.json` 的 2026-11 值，再看 `fund-daily` 的 `asOf` 是否比 `nav-hold` / `holdings-data` 新一天；若只有 QDII 滞后而 A 股基金正常，就不是双源接口整体故障。另注意 `verify_dual_source.py` 打印 `DUALSOURCE=FAIL` 时**退出码仍为 0**，不能只看 `$LASTEXITCODE`，必须看输出 token。
+- 根因：QDII 跨市场披露晚于 A 股，东财/新浪在月末最后一日尚未回填时 `_hist_cache` 停在 T-1；`fund-monthly` 与 `fund-daily` 都从同一缓存派生，月频/日频/持仓日期因此分叉。直接重生成又可能把当日 12-01 的部分数据带进来，触发 `incompleteMonth` 前移与 C07 硬卡。
+- 修法：① 分批 `py gen_fund_monthly.py --only <codes> --force` 强制刷新 QDII 缓存（本轮三批 `009108,013328,017436,017730,019155,040046,163813` / `162201,378006` / `023422,539001,501226`），再全量 `gen_fund_monthly.py`；② 月初边界用 `END_D_OVERRIDE=2026-11-30` **同时**重生成月频与日频，把两条序列统一截到同一末点；③ 月频定稿后再跑 `gen_fund_daily.py`，避免日频先读到旧月频触发 `cross_check`（本轮曾报 `270042 7.3825 vs 7.29`、`378006 1.5211 vs 1.4805`）；④ 双源校验保留「月初 QDII 上月披露滞后」放行分支：仅当紧邻不完整月的上一月、QDII、两源日期差 ≤8 天、共同可比日数值一致才 PASS，历史完整月口径不变。
+- 修复结果：月频 83 只 / 7,579 行 / 239 个月 / `asOf=2026-11-30`，31 行变化全为 2026-11（新增 0 / 删除 0）；日频 186,182 行 / `asOf=2026-11-30`；双源 7,407 点、源间不一致 0、发布不一致 0；全量 `gate.py` 13 组 PASS，master `35697ac2c8c6`，线上四个数据文件与本地 SHA256 逐字节一致。
+- 附带修复：`gate.py` 写回 `verified` 戳记原用 `indent=1`，会把 18.6 万行日频从 9.33MB 膨胀到 13.42MB；改为 `separators=(',',':')` 紧凑写回，重写前后对象语义哈希一致，日频回到 9,330,883 B、月频 1,006,381 B，`verify_fund_daily` 186,182/186,182 PASS。
+- tag：`fw2_v1179_qdii_month_end_refresh`
+
+## P1 数据管理页「最后更新」显示生成日而非数据日：新鲜度被假绿掩盖
+
+- 症状：`?view=datamgmt` 的「基金日频净值 / 基金月频净值」两行显示 `2026-12-01`、`新鲜 0 天`，但 `data/fund-daily.json` / `fund-monthly.json` 的 `meta.asOf` 都是 `2026-11-30`；页面顶部却写「每行『最后更新』才是该数据集自身数据日期」。
+- 证伪：直接读两份基金的 `meta.generatedAt` 与 `meta.asOf`；再看 `data-mgmt.json` 的 `fund_daily.lastUpdate`。若 `lastUpdate == generatedAt != asOf`，就是口径取错；若两者相等，再查数据本身是否停更。不要只看页面颜色判新鲜。
+- 根因：`edit_work/_gen_data_mgmt.py` 的 `DMCONFIG` 对 `fund_daily` / `fund_monthly` 配了 `time=['meta','generatedAt']`。`generatedAt` 是生成脚本运行日，`asOf` 才是数据末日；用生成日算 `lagDays` 会让「11-30 的数据在 12-01 生成」永远显示 0 天，数据真滞后时也可能保持绿色。
+- 修法：两条都改 `time=['meta','asOf']`，重建 `data/data-mgmt.json`；`fund_basic` 仍用 `['updatedAt']`（它是快照日，不要一起改）。改后两行应为 `lastUpdate=2026-11-30 / lagDays=1 / lagStatus=ok`。改完跑 `gate.py --datasets manifest --check`，再发布并在 1440/538 真渲染核对日期、颜色与页面顶部说明一致。
+- tag：`fw2_v1179_dm_asof_date`
+
+## P1 参数页同屏两套编号：截图写「③-A/B/C」，源码页签写「⑧-A/B/C」
+- 症状：用户截图与需求文字称「③-A 回测参数 / ③-B 配置回测参数 / ③-C 自选回测参数」，但页面 `#stp-param` 的现有页签与 info 文案写「⑧-A / ⑧-B / ⑧-C」；新做的对照表若照抄截图，会出现同一页两套编号，看截图的人找不到页签。
+- 证伪：在同一页分别搜 `③-A` 与 `⑧-A`，再看 `btParamTabsHtml()` 实际输出；若新表与页签编号不同，就是编号源不一致，不是截图写错。
+- 根因：需求文档沿用旧截图编号，前端 v1051 之后的参数页已改为 ⑧ 层；新增 UI 直接拿截图文字当文案，没先对齐现有页签。
+- 修法：以**当前源码页签**为准，新表统一 ⑧-A/B/C；旧截图编号只在 README / INBOX 说明「截图里的 ③ 即本页 ⑧」，不要在同一页混用。若以后要改回 ③，必须同时改页签、info、审计与页面说明，不能只改新表。
+- tag：`fw2_v1180_bt_scope_matrix`
+
+## P1 清仓冷却显示「不冷却 个交易日」：`bkCoolN` 同时走特殊逻辑和单位表
+- 症状：参数全表 `bkCoolN` 一列在 0 值时显示「不冷却 个交易日」，20 时显示「20 个交易日」；看起来像单位拼接错误。
+- 证伪：查 `btCmpVal` 是否对 `bkCoolN` 先返回「不冷却」，再被 `BT_CMP_UNIT` 追加「个交易日」；若只有 0 值重复、非 0 正常，就是双重渲染。
+- 根因：`bkCoolN` 既在特殊值分支返回「不冷却」，又登记在 `BT_CMP_UNIT` 的单位表；特殊分支返回后仍继续拼单位。
+- 修法：从 `BT_CMP_UNIT` 移除 `bkCoolN`，特殊值 `0 → 不冷却` 直接 return，非 0 由特殊分支补「个交易日」。改完必须真渲染核对 0 / 20 两个值，不能只看代码。
+- tag：`fw2_v1180_bt_scope_matrix`
+
+## P1 `_probe_ui.py --click` 早于 `--wait`：慢加载时点击被默认视图覆盖
+- 症状：探针返回 `ver=v1180`、`errs=[]`，截图却停在「我的持仓」或「杠铃资产配置」，没进参数页；同一命令重跑偶尔成功。
+- 证伪：看 `_probe_ui.py` 的参数处理顺序，`--click` 是否在数据 `--wait` 之前执行；再看点击后页面是否又被初始化/默认视图重绘覆盖。若手动在控制台点同一按钮能进，就是时序，不是选择器错。
+- 根因：页面数据加载与首屏渲染晚于探针点击；点击时目标节点可能尚未挂载，或点击后被 `showView` 默认视图覆盖。
+- 修法：先 `--wait 20` 等数据就绪，再用 `--js` 异步执行点击序列（`showView('strategy')` → `#stratTabs button[data-st="bt"]` → `[data-strat-jump="param"]`），每步 `await sleep(700–900)`；截图前 `scrollTop=0`。不要用固定 `--click` 抢在加载前。
+- tag：`fw2_v1180_bt_scope_matrix`
+
+## P0 财政部 CSV 的 urllib SSL 握手超时：`verify_macro` 连续失败但浏览器/PowerShell 正常
+
+- 症状：`verify_macro.py` 的 `rates_official` 报 `URLError(TimeoutError('_ssl.c:993: The handshake operation timed out'))`，urllib 重试 4 次 × 30s 全失败，`MACROCHECK` 随之 FAIL；同一 URL 用 PowerShell `Invoke-WebRequest` 返回 200 / 18,578 B，Python `requests.get` 也返回 200。
+- 证伪：分别用 urllib、requests、`Invoke-WebRequest` 访问同一 URL；若只有 urllib 失败，且换网络/重试仍复现，就是本机 Python 的 TLS 栈问题，不是财政部站点宕机，也不是数据格式变化。
+- 根因：本机 urllib 的 SSL 握手在该站点链路上超时，属于传输层差异；原校验器只走 urllib，没有回退通道。
+- 修法：在 `verify_macro.py` 的 `fetch_treasury()` 包一层异常回退——仅当原 `urllib` `get()` 抛错时才用 `requests.get`，URL、headers、解析与判据完全不变；不要为了跑通改数据源或放宽阈值。修后 `MACROCHECK=PASS`，25 项 0 FAIL，仍有 `amtD_live`、`fx_usdcnh` 两项降级提示（属既有数据新鲜度，不是本轮引入）。
+- tag：`fw2_v1179_treasury_tls_fallback`
+
+## P0 组合级回测把「目标权重」当「实际权重」，等权 5 年只记 1 次调仓
+
+- 症状：等权基准纸面 5 年「调仓 1 次 / 平均仓位 100.0%」；策略日收益像每天按固定目标权重重算，基准却是买入持有、权重漂移；期末权重表把最后调仓目标当成期末实际。
+- 证伪：看 `sfPortBacktest` 是否只用 `w * 标的收益` 加权、是否维护 `units/cash`；若两次月度调仓之间没有按市值重算 `actualW`，则组合从未真正漂移；再对比基准 `benchUnits` 是否买入后不再平衡。若 `lastW` 在调仓日赋值后未随价格更新，就是目标而非实际。
+- 根因：旧实现只存目标权重，日收益直接加权，等价于每日零成本再平衡；`trades` 只在目标权重变化时计数，等权组合自然只有首日 1 次；`lastW` 被 UI 当作期末实际。
+- 修法：改为逐只 `units[c]` + `cash`，每日 `equity=cash+Σunits*price`；月初按 `actualW=units*price/equity` 与目标差额先卖后买，费用从现金/卖出款扣；换手按实际→目标 + 现金差，>0.5% 才计 `trades`；返回 `lastTargetW` 与 `lastW`（实际）分开，现金同理。展示层用 `sfPortHoldRows` 双列兼容旧结果；旧结果无 `lastTargetW` 时只显示目标，不把目标冒充实际。改完必须 1440/538 真渲染并核对「期末实际/最后调仓目标/合计」。
+- tag：`fw2_v1179_sf_port_kernel`
+
+## P1 纸面组合的超额单位反复：`%` → `pp` → `%`，最后按用户口径统一为 `%`
+
+- 症状：v1177 纸面「累计超额」显示 `-0.09pp`、「回撤改善」显示 `+2.60pp`；用户 2026-12-01 明确「还是改回 %」，并同时要求默认窗口改 3 年 / 5 年。改回 `%` 后，同一屏若验证面板仍留 `pp`，会显得「只改了一半」。
+- 证伪：查 `sfPaperBody` 与 `sfValidHtml` 是否共用同一个差值格式化函数；若纸面用 `%`、统一验证仍 `pp`，就是漏改。`grep "toFixed(2) + 'pp'"` 只能说明全页还有别的 `pp`（如 T17 超配），不能据此判断 SF 未改。
+- 根因：v1177 把「单位更严谨」当成用户偏好，未经确认先从 `%` 改成 `pp`；用户实际要的是可读的 `%`，且不愿同屏混用两种单位。
+- 修法：SF 纸面与统一验证统一用局部 `dif()`，输出 `+x.xx%` / `-x.xx%`，只覆盖「累计超额 / 年化超额 / 回撤改善」，不动收益率本身；`（正＝更浅）` 保留。若担心被读成独立收益率，在口径注里写明「% 为两个百分比之差」，**不要擅自再改回 pp**。改完 1440/538 真渲染核对同一屏单位一致。
+- tag：`fw2_v1178_sf_paper_pct5y`（取代 v1177 的 `fw2_v1177_paper_pp`）
+
+## P0 538 策略头三行把首屏顶高、策略结果表末列「年化波动」贴边/被裁
+
+- 症状：538 下策略页页签下多出一条 69px 三行的策略头；1440/538 的结果表最后一列表头「年化波动」贴着卡片右边缘，视觉上像少半个字。
+- 证伪：量 `#stratHead` 的 `getBoundingClientRect().height` 与子 chip 的 `y`；若第三行只有 `sh-note`（「9 个页签即策略目录…」），就是说明文案占行。结果表量末列 `th` 的 `right` 与 `scrollWidth/clientWidth`；若 `right` 等于卡片内容右边界，就是没留内边距。
+- 根因：策略头把目录说明塞进 flex 行，538 宽度下被挤成第三行；结果表用自动列宽、末列没有 `padding-right`，表头右对齐后贴边。
+- 修法：策略头移除 `sh-note`，538 从 69px 三行降到 51px 两行；结果表加 `table-layout:fixed`、首列 34%、末列 `padding-right:18px`。改完必须 1440 + 538 真渲染截图，并断言末列 `scrollWidth === clientWidth`，不能只读代码。
+- tag：`fw2_v1176_strat_head_538_cmp_lastcol`
+
+## P0 统一验证面板在基准年化为 null 时显示伪 `+0.00pp` 超额
+
+- 症状：统一验证面板「相对基准边际」在没有基准年化/策略年化时仍显示 `+0.00pp`，看起来像「刚好打平」，实际是缺数。
+- 证伪：看 `st.cagr` 或 `bm.cagr` 是否为 null；若任一为 null，`st.cagr - bm.cagr` 在 JS 里会走 0，`pp()` 再格式化成 `+0.00pp`。
+- 根因：`pp(st.cagr - bm.cagr)` 没有先做 null 守卫，缺数被当成 0 差值。
+- 修法：`sfValidHtml` 先判 `st.cagr != null && bm.cagr != null`，否则该段输出「数据不足」/「—」，不出伪差值；累计超额与回撤改善同样按显式 null 判断。改后本地 SF 页 `errs=[]`，正常样本仍显示 −4.18pp / −0.28pp / +3.86pp。
+- tag：`fw2_v1176_valid_null_pp`
+
+## P0 全量刷新时 `gen_fund_daily` 月末对拍 `3.0408 vs 2.98`，日频整条链不写盘
+
+- 症状：`refresh_all.py` 里 `gen_fund_daily.py` 连续两次 rc=1，日志尾部 `AssertionError: 月末 nav 不一致 012920 2026-11: 3.0408 vs 2.98`；`fund-daily.json` 仍是前一交易日旧版，随后 `gate-fund` 的 `fund_daily` FAIL，但 `fund-monthly` 复算后 PASS。
+- 证伪：看日频生成器算出的月末 nav（3.0408）与对拍时读到的 `fund-monthly.json`（2.98）是否同一版；再看 `fund-monthly` 是否在日频之后触发了 `fund-monthly-recheck`。若是，日频没有算错，是读到了月频旧值。
+- 根因：同轮刷新中 `fund-monthly` 首次生成后，`_hist_cache` 比 `fund-monthly.json` 新 5 秒又触发 recheck，把 012920 的 2026-11 从 2.98 改为 3.0408；`gen_fund_daily` 在这之前已按旧月频做对拍并断言失败，形成月/日频时序竞态。
+- 修法：月频定稿后再跑日频。`py gen_fund_daily.py` 单跑 rc=0（186,152 行 / 9,329,230 B），再依次重跑 `gen_signals_hist → gen_backtest → gen_v11_signal → gen_v11_signal_hist → gen_v11_backtest → _gen_data_mgmt → _make_bundle`，最后 `push_gh_v39.py`。不要手改日频或月频 JSON 让断言过；不要让 `refresh_all` 在月频 recheck 未结束时就启动日频对拍。
+- tag：`refresh_fund_daily_monthly_race_20261201`
+
+## P0 周日刷新时货币基金 navDate 停在周五，发布闸门 C07 误报 FAIL
+
+- 症状：`[FAIL] C07 国内 000912 navDate=2026-11-27 ≥ 序列末点 2026-11-29`，账户快照与货币基金万份收益序列看起来都正常。
+- 证伪：`fund-daily.json` 周末仍记货币基金万份收益、序列末点到 11-29；`holdings-data.json` 的 `navDate` 只到 11-27（最近工作日）。同日非货币基金也停在 11-27/11-28，不能用同一硬参照。
+- 根因：C07 把「序列末点」当所有基金的净值日；货币基金周末没有净值，却仍有收益序列。
+- 修法：`edit_work/_audit_nav_freshness_v883.py` 从 `fund-daily.json` 的 `funds[].isMoney` 建货币集合；C07 对货币基金参照改为「序列末点当天或之前最近工作日」，非货币仍按序列末点硬比对。改后 `AUDIT=PASS 37/37`，`000912` 显示「货币基金按最近工作日 2026-11-27；序列末点 2026-11-29」。
+- tag：`fw2_v1168_c07_money_weekend`
+
+## P1 四策略共用 #stp-sf，切到第二个策略后表单/结果还停在上一个
+
+- 症状：点「趋势跟踪」后表单壳是趋势跟踪，但结果区仍显示「波动率目标」的上次结果；快速连点两个策略，后点的页面被先点的异步回调覆盖。
+- 证伪：看 active 按钮是否唯一，再看 `#stp-sf` 的隐藏 `select[data-sf="strategy"]` 值与结果头 `R.name` 是否同一模式；若按钮是 trend、结果头是 vol，即为串模式。
+- 根因：四套策略共用 `#stp-sf`，旧实现把模式放在 `window.__SF_MODE` 单一变量，异步 `sfFetch` 回调不校验模式，且 `sfRender` 在 `data-sf-mode` 变化时没有重置 `SF_RAN/SF_LAST/SF_SENS`。
+- 修法：`sfCurMode()` 只从当前 active 按钮的 `data-sf-mode` 取模式，模式同时写入隐藏 `data-sf="strategy"` 与闭包 `SF_CUR`；`sfRender(mode)` 重建面板并重置三态；`sfFetch` 回调加 `SF_CUR !== want` 守卫；结果键改 `fw2_sf_last_v1_<mode>` 四套隔离。不要新增 `window.__SF_MODE`（`check_globals` 会把未登记顶层键判 FAIL，且旧回调仍会跨模式覆盖）。
+- tag：`fw2_v1171_sf_shared_mode`
+
+## P1 从「等权基准」工具切回策略页签，页签不高亮、结果仍停在等权
+
+- 症状：点「研究工具 → 等权基准（对照）」，再点「波动率目标 / 趋势跟踪」，按钮没有 active，`#stp-sf` 仍显示等权基准结果。
+- 证伪：看 `#stratTabs[data-tool]` 是否为空、`#stp-sf` 隐藏 `select[data-sf="strategy"]` 是否还停在 `port`；若 active 页签为空、select 为 port、结果头仍是等权，即为回落。
+- 根因：工具点击先把 `data-tool` 清空，再清全部 `.st-tab.active`；接着普通页签点击时，active 判定仍调用 `sfCurMode()`，而 `sfCurMode()` 没有 active 页签可读，回落到隐藏 select 的旧值 `port`，于是新页签被判不匹配。
+- 修法：`switchStratTab` 的 active 判定改为 `(b.dataset.sfMode || 'vol') === (mode || sfCurMode())`，普通页签点击直接用传入 `mode`，不依赖隐藏 select；同时保留 `data-tool` 清空。验证 port→vol 出 39.02% / MDD −40.89%，port→trend 出 70.06% / MDD −27.12%，工具按钮失活。
+- tag：`fw2_v1172_tool_tab_fallback`
+
+## P1 发布闸门 `verify_macro` 把 amtD 真实放量误判成脏数
+
+- **症状**：`push_gh_v39.py` 被 `GATE=FAIL` 拦下，`verify_macro` 报 `[FAIL] amtD_series`，末点 2026-11-27=20176、前值 13105、跳变 53.96% 超过 30% 阈值；`amtD_live` 因东财 `RemoteDisconnected` 一并 FAIL。
+- **证伪**：新浪 `hq.sinajs.cn` 当日 `sh000001` 成交额 929,777,242,144 + `sz399001` 1,070,017,207,174.68 = 19,997.94 亿，与 macro 20,176 亿仅差 0.88%；说明 11-27 是真实放量日，不是单位/汇总错误。westock 快照停于 2026-09-30，末点本来就在盲区，旧逻辑只能靠“单期跳变≤30%”猜。
+- **根因**：`verify_macro.py` 对 westock 盲区末点只用单期跳变启发式；A 股成交额日环比可达 50%+（放量/节后），30% 阈值会误杀真实数据。而 `amtD_live` 依赖的东财 push2delay 当前不可达，无法做第二源。
+- **修法**：`amtD_series` 盲区末点优先调 `fetch_sina_hq('sh000001,sz399001')`，仅当两行日期都等于末点日期时，用 `(sh[9]+sz[9])/1e8` 与 macro 末点比，容差 1.5%；取不到或日期不符才退回原“单期跳变≤30%”。改后 `MACROCHECK=PASS 25/25`（`amtD_series` 明细显示「新浪 hq 当日沪深合计 19997.94 亿，偏差 0.88%≤1.5%→PASS」），完整 gate 放行。
+- **别碰**：不要为过闸把 30% 阈值直接放宽到 60%；不要用 macro 自己的前值反推末点；不要把 `amtD_live` 的降级当成 PASS 依据；新浪不可达时仍要退回跳变兜底。
+- tag：`fw2_v1173_amtd_sina_spot`
 
 ## P1 页面「明明是空的/旧的」，但数据文件明明更新了
 
@@ -1299,3 +1689,142 @@ tag：`fw2_v926_bt_one_table`
 - **验证**：538 DOM 读数「组合实际年化收益 +7.34%（账户持有收益/成本 2025-11-05→2026-11-25） · 目标 10% · 低于目标 2.66pct」；页脚实际与 6.44% 参考两套口径完整；真实 UI 写 22 后卡联动「22% 上限内，最高 120日 17.98%（距上限 4.02pct）」、`tgGoalTxt` 变「≤22% 波动」，再改回 20 恢复。
 - **别碰**：不要把 +7.34% 写成资金加权 IRR 或已实现收益；不要把 6.44% 当账户实际持仓；不要只改 `tgThesis` 而不改卡内 `localStorage` 读取（持仓视图会回退 20）；不要把 `volCap` 与 `ddBudget=20` 混为同一个 20%。
 - tag：`fw2_v1164_tgt_volcap_return`；验收截图 `D:\Temp\v1164_act_kpi2_538.png` / `v1164_act_foot_538.png` / `v1164_tg_table_values_538.png`。
+
+## P-v1165 把基金买卖当外部现金流算 XIRR / 把成本口径当成资金加权
+
+- **症状**：用户要求把「持有收益/成本」简单年化改成资金加权 IRR 后，最容易直接拿 191 条基金买卖当现金流；试算得到 −89.71%，或因为 2025-10-10 有一笔卖出早于首笔买入而冲到 500% 上限。另一个误法是继续用 +7.34% 成本口径，只把文案改叫「IRR」。
+- **证伪**：①只看买入、期末用总资产 20,541.42 → XIRR −89.7112%；②买入负/卖出正、期末非现金或总资产 → 均 500% 上限；③按日净额（买−卖）再期末 → 仍 500%；④逐只持仓 XIRR 成本加权 +25.65%，受 10 元测试仓与 1 个月短期仓扭曲（单只 +95% / −98%），不可用；⑤成本加权平均持有 144.9 天简单年化 +24.85%，仍是简单年化不是 IRR。
+- **根因**：基金申购/赎回是账户内部资产形态转换，不是外部资金流入/流出；只有银行与账户之间的充值/取现才应进 XIRR。账户总资产还包含现金 7,720.80 与在途，直接用非现金市值当期末也会错。
+- **修法**：`gen_account_xirr.py` 只认 hqb 外部流水——充值＝「活期宝充值 / 智能充值多基金」，取现＝「活期宝快速取现 / 活期宝普通取现」；用 ACCOUNT_PROFIT 月度收益与 ITD 累计收益反推期初，逐月前推到 2025-10-31 得 75,267.90；以 22 笔外部流水 + 期初/期末解 XIRR，得 +0.5201%。`actualRetOf` 优先返回 XIRR，无 `window.ACCOUNT_XIRR` 才回退成本口径。
+- **验证**：账户利润恒等式 20,541.42 − 75,267.90 + 54,928.85 = 202.37，与 2025-11→2026-11 月度收益合计逐分一致；本地 538 真渲染首行 +0.52%、页脚 22 笔/累计充值 101,960/累计取现 156,889；raw SHA256 与本地一致。
+- **别碰**：不要把基金买卖当外部现金流；不要把 +0.52% 与 +7.34%/+6.44% 互换；XIRR 是账户级、不是当前持仓收益；期初是反推值；内嵌紧凑 JSON 中 `:-100` 会误触 `_audit_alloc_cols` A07 全局字符串扫描（本轮 `amount:-100000.0` 与 `amount:-1000.0` 已改成冒号后带空格）。
+- **附带坑**：新增 `window.ACCOUNT_XIRR` 会让 `check_globals.py` 报「新增未登记全局键」FAIL（282→283）；已在 `edit_work/_globals_baseline.json` 登记 `ACCOUNT_XIRR`（assign=1 / refs=3），不要删。
+- tag：`fw2_v1165_account_xirr`；验收截图 `D:\Temp\v1165_final_kpi_538.png`。
+
+## P-v1166 用 holdings-data 的 marketValue 选「金额最大」/ 同指数去重误并主动基金
+
+- **症状**：按「同一指数只留金额最大」上线后，用户看到的纳指100 卡是 019441（¥97.63），而不是预想中的 016452（`holdings-data.json` 的 marketValue 252.71）。若直接拿 `marketValue` 排序，会把 016452 当最大，和页面实际市值相反。
+- **证伪**：`016452` 是 26.56 份 × 净值 2.0127 = **53.46**，不是 252.71；`019441` 是 65.65 份 × 1.4872 = **97.63**。`holdRows()` 统一按份额×净值出 `mv`，Σmv 18,036.08 + 在途 2,505.37 ≈ 账户 20,541.42，marketValue 字段与账户合计对不上。另查 160422：410.11 × 1.6582 = 680.04，而 marketValue 写 1,355.73；000307：140.14 × 2.5073 = 351.37，marketValue 写 1,084.38。字段是旧快照，不是当前市值。
+- **根因**：`marketValue` 是导入时的历史字段，未随份额/净值同步重算；页面所有市值口径必须过 `holdRows()`，网格去重也不能例外。
+- **修法**：`gdDedupeRows` 用 `r.mv`（来自 `holdRows`）排序；`gdIndexKey` 只对识别到的跟踪指数合并，识别不了返回 `CODE:<code>`，避免把名称相近的主动基金并掉；`gdIndexKey` 先读 `_h.peBench`，再按名称正则，`016452/019441/539001` 等名称都含「纳斯达克100」才归 NDX。
+- **验证**：页面 24 只网格行 → 11 张卡、隐藏 13；纳指100 只剩 019441、中证A500 只剩 022438、标普500 只剩 096001；本地 538/1440 截图无重叠/溢出；`check_hold_consistency` 的 Σmv 对账仍 PASS。
+- **别碰**：不要用 `marketValue` 代替 `mv`；不要把「标普500等权重」和「标普500」当成天然不同指数（当前合并，需用户拍板才拆）；不要让去重删配置/合并预算/改 T13 阈值；被隐藏基金若已有启用配置，T13 仍按逐只配置判定。
+- tag：`fw2_v1166_grid_index_dedupe`；截图 `D:\Temp\probeui_nln5xqbe\v1166_gd_538.png` / `D:\Temp\probeui_lqz0uwul\v1166_gd_1440.png`。
+## P-v1167 删网格页签时锚点命中顶部 changelog，误删 5.6 万字符 / 删分支时多吃一个闭合括号
+
+- **症状**：v1167 要删策略执行第 9 个页签「网格计划」。第一次补丁后 `#stratTabs` 只剩「月度复盘」，资产配置 / 配置回测 / 自选回测 / 回测参数 / 深跌买入 / V11 狙击 / 策略工厂等 tab 与部分注释一起消失，单次切片长约 **56,611 字符**。
+- **证伪**：对比 v1166 远端已知副本（`D:\Temp\caifu_v1166_remote.html`，5,655,655 B / SHA256 `67680D21...CB59B`），恢复前本地文件明显变短且 tab 数从 9 掉到 1；`s[a:b]` 打印出的片段横跨多个 `<button>`，不是单个页签。
+- **根因（两处）**：①`<!-- fw2_v1156_grid_indep...` 这个 tag 在页面顶部很早的历史 changelog 里也有一份，`s.index()` 命中顶部而不是 tab 行；②删除区间的右锚点用了 `s.index('<button ... data-st="review">')`，从顶部注释一路切到「月度复盘」，把中间的 tab 全部卷进去。**锚点不唯一 + 无界切片**是这类批量删除的通病。
+- **修法（v1167b 起）**：①从已知 v1166 远端副本 `Copy-Item -Force` 恢复，恢复后 SHA256 必须回到 `67680D21...CB59B`；②重新打补丁时用**精确长锚点** `<!-- fw2_v1156_grid_indep（用户 2026-11-27`，并先定位到 `view-strategy` 段之后再用 `index` 找 tab；③切片必须**有界**：断言 `b-a < 5000`、片段内 `<button` 计数 == 1、片段以 `</button>` 结束，任一不满足就中止不写盘。
+- **第二个坑**：删 `else if (name === 'gd') { gdRender... }` 时，若把前一个 `sf` 分支的闭合 `}` 一起删掉，块 11 会报 `Unexpected token ')'`，页面整段策略脚本不执行。修法是只删 `gd` 分支自身，保留 `sf` 分支闭合 `}`；改完必须跑 `check_js.py`（22 块 ALL OK）而不是只看行数。
+- **第三个坑**：`_audit_plan_merge_v895.py` 的 A01g 不能用裸 `"name === 'gd'" not in s` 判断退役——页面顶部历史 changelog 注释仍含该串，会假 FAIL。应用 `"name === 'gd') {" not in s`，并另行断言 `gdHydrate` / `gridCfgOf` / `fw2_grid_plan_v1` 仍存在。
+- **验证**：`check_js` 22 块 ALL OK、`check_html_comments` 390 处 0 隐患、`check_globals` PASS（283/283）、`_audit_plan_merge_v895` 42/42、`check_hold_consistency` PASS=9 WARN=2 FAIL=0、`_audit_alloc_cols` 60/60、`verify_manifest` PASS；本地 538/1440 真渲染 8 页签单行；remote raw SHA256 `E0F7DA4B...C8403A` 与本地一致，master `74cad67ddcb7`。
+- **别碰**：不要重跑 `D:\Temp\patch_grid_tab_retire_v1167.py`（有 bug 的首版）；不要以「文件还在 / 命令退出 0」代替 tab 数与 SHA 断言；不要恢复 `data-st="gd"` / `#stp-gd`；不要动 T13 预算/上限/上次买入口径。
+- tag：`fw2_v1167_grid_tab_retire`；验收截图 `D:\Temp\probeui_v_d2hvpx\v1167_strategy_tabs_538.png` / `D:\Temp\probeui_q_02avbr\v1167_strategy_tabs_1440.png` / `D:\Temp\probeui_atk0oeuo\v1167_signal_538.png`。
+
+## P-v1168 T13 同指数去重不生效：`gdIndexKey` 跨 script 块用 `typeof` 判断为 false
+
+- **症状**：v1168 已写「同指数只留市值最大」，但 538 信号页 T13 仍有 **24 行**，022676、纳指100 12 只、017641 全部各出一行；去重像没执行。
+- **证伪**：读 `window.__SIG_EVAL_CACHE__.rows.hold` 过滤 `sig` 以 `T13` 开头，得到 24 行；检查 `window.SIGNALS_CFG.t13IndexKey` 为 `undefined`，而 `typeof gdIndexKey` 在 `signalEvalAll` 内也是 `'undefined'`。
+- **根因**：`gdIndexKey` 与 `signalEvalAll` 不在同一个 `<script>` 闭包（策略执行页与交易信号页是两个 IIFE），词法不可见；`typeof` 不会抛错，所以去重分支被静默跳过，24 只全出行。不是 `mv` 排序或分组键的问题。
+- **修法**：在 gd 段加 `window.SIGNALS_CFG.t13IndexKey = gdIndexKey`（复用已有命名空间，不新增 window 顶层键）；`signalEvalAll` 改用 `var _t13Key = (C.t13IndexKey || null)`，只用 `C.t13IndexKey`，不要再写裸 `gdIndexKey`。
+- **验证**：修复后 538 信号页 `ver=v1168 docH=4797 docW=529 innerW=538 errs=[]`，T13 行 24→**11**；11 行码 `012920/001015/160422/022438/000307/023917/012761/000746/020712/019441/096001`；中证A500 022438 保留并隐藏 022676，纳指100 019441 保留并隐藏 11 只，标普500 096001 保留并隐藏 017641；1440 分组复核每组最大 `mv` 与保留码一致（NDX 019441 ¥97.63 / A500 022438 ¥444.91 / SP500 096001 ¥9.90）。
+- **别碰**：不要用 `typeof gdIndexKey === 'function'` 判断；不要把 `t13IndexKey` 加到 `window` 顶层（会破 `check_globals` 基线）；不要用 `holdings-data.json.marketValue` 代替 `holdRows().mv`；隐藏的同指数基金不要再生成「未纳入」T13 行。
+- tag：`fw2_v1168_t13_all_holdings`；验收截图 `D:\Temp\probeui_7pbhrdi3\v1168_signal_538b.png` / `D:\Temp\probeui_8wj34avv\v1168_signal_1440.png`。
+
+
+## P-v1170 指令“显示可复制”但实跑不通：score=None 崩、13.4 MB 超时、季度轨白跑 fund 盖章
+
+- **症状**：页面六轨指令静态审计全 PASS，但按 `all` 实跑时 ①`market_screen.py` 出现 9 只新入池 `score=None`，防幻觉补丁 `TypeError: unsupported operand type(s) for *: 'NoneType' and 'float'`，市场筛选仍 rc=0，防幻觉字段未写全；②`verify_sync.py` 全链 39 分钟，同一份 5.6 MB index 每个版本标记组各下一次，13.4 MB `fund-daily.json` 在 75s/180s 内下不完直接 timeout；③季度轨 `--only macro` 仍跑 60 只基金全历史对拍 1,045s，整轨 18 分钟。
+- **证伪**：①`screen-pool.json` 9 只新入池 `score/scoreDim` 为 null，`_anti_halluc_p0_fund.py` L217 乘法无空值保护；`_gen_profiles.py` 的 `targets` 只含「不在 screen-pool」，这 9 只在池内但无分，永远不补画像；②`verify_sync.py` 的 `raw_check` 每次 `urlopen(timeout=60)` 只限 socket 读，GitHub IPv6 慢速滴流可拖十几分钟；`fund-daily.json` 实测 75s 仅 6.6 MB；③`refresh_all.py` 的 fund 族盖章是 `if publish` 无条件执行，与 `--only` 选组无关。
+- **根因**：①新入池条目只有代码没有分，补画像目标集按「是否在池」判断，漏了「在池但 score 为空」；②校验器按版本标记组逐个下全文，没有缓存/总时限；大文件走 raw 全文而不是元数据比对；③发布段 fund gate 是冗余保险，但没按本轮选组裁剪。
+- **修法**：①`_anti_halluc_p0_fund.py` 对无数值 score 不做乘法，只记 `corrPenPending`，`scoreWhy` 空值安全；②`_gen_profiles.py` 把 screen-pool 内 `score is None` 纳入 `need`，补画像后回写分数字段；③`verify_sync.py` 加 `_fetch_bytes`（优先 curl `--max-time` + 重试）、`_RAW_CACHE`；≥8 MB 文件用 GitHub contents API blob sha 与本地 `hashlib.sha1(b"blob %d\0"+data)` 对拍，fund-daily 免下载；④`refresh_all.py` 的 fund 盖章只在选到 `fund-daily/fund-monthly/fund-basic` 时执行，否则显式 SKIP；⑤`_WARN_GROUPS` 仅历史静态审计组在 partial 下 WARN 返回 0。
+- **验证**：9 只回填 66.3–79.4，`pool 40 none 0`；`verify_sync` 39 分钟→约 2.5 分钟，`fund-daily` 走 blob sha 一致；全域 39 分钟→周轨 2,174s / 季轨 1,091s，均 rc=0；`_audit_dm_cmds_v1169.py` `TRACKS=6 SCRIPTS=15 missing=0 fail=0 / AUDIT=PASS`。
+- **别碰**：不要把大文件 sha 通道回退 raw 全文（13.4 MB 会再超时）；不要把资料库 SKIP 说成“语义等价”；不要扩大 `_WARN_GROUPS` 或给 `dm-cmd-audit` 豁免；不要用裸 `python`（沙箱 runtime 缺 pandas）；不要改 T13 阈值/预算/上次买入口径。
+- tag：`fw2_v1170_cmd_resolve`；日志 `D:\Temp\run_all_v1170.log` / `run_weekly_v1170.log` / `run_quarterly_v1170.log` / `verify_v1170g.log`。
+
+## P-v1170b `_embed` 插错位置：`fetch_pe_val` 会把画像再 compact 重写，FPM 仍漂移
+
+- **症状**：月轨在 `_gen_profiles.py` 后直接进 `fetch_pe_val.py`，发布段 `push_gh_v39.py` 报 `FPM 镜像内联副本与 fund-profiles.json 不一致（需重跑本脚本）/ 内联物料漂移闸门未通过`；按“在 `_gen_profiles` 后补 `_embed_v186_assets.py`”修完，月轨**仍会漂移**，因为 `fetch_pe_val.py` 紧接着又把 `fund-profiles.json` / `screen-pool.json` 用 compact JSON 重写并补 PE 字段。
+- **证伪**：`_gen_profiles.py` L180/L194 用 `indent=1` 写盘；`fetch_pe_val.py` L196-L198 用 `json.dumps(..., separators=(',', ':'))` 重写三个文件并替换 `index.html` 的 `HOLDINGS_SEED`，但不重嵌 `FUND_PROFILES_MIRROR`。所以即使 PE 值没变，字节也变；月轨新增 12 只画像时必触发。
+- **根因**：把“重嵌”当成 `_gen_profiles` 的收尾，而真正的最后一个画像写入者是 `fetch_pe_val`。FPM 闸门按字节全等，任何后置 compact 重写都会打破。
+- **修法**：`index.html` 的 `all` / `monthly` 命令把 `py _embed_v186_assets.py;` 移到 `py fetch_pe_val.py;` **之后**；`_audit_dm_cmds_v1169.py` 断言改为“embed 必须在 fetch_pe_val 之后、push 之前”。不要放在 `_gen_profiles` 后。
+- **第二个坑（verify 挂死）**：`verify_sync.py` 的 `download_page_artifacts` 用 `subprocess.run(timeout=300)` 时，父进程被杀后子进程仍持有 stdout 管道，`communicate` 等 EOF 永不返回（月轨实测 13+ 分钟，CPU 1.88、无 TCP）。已改 `Popen + communicate(timeout=300) + 超时 taskkill /PID /T /F`，最多 300s 出结论；`refresh_all.run_step` 新增 `timeout` 参数，`verify_sync` 在发布段给 600s 上限并返回 rc=124 而不是挂死。
+- **验证**：按页面 `monthly` exact 命令整体重跑（`market_screen → _gen_profiles → fetch_pe_val → _embed → … → push`）rc=0，`gate-fund 1044.5s rc=0`、`push_gh 176.2s rc=0`、`verify_sync 115.8s rc=0`，master `ed61379fa2d6`；本地/远端 `caifu/index.html` 5,731,147 B / SHA256 `C790E0BC...D54A` 字节一致；`_audit_dm_cmds_v1169` `TRACKS=6 SCRIPTS=16 missing=0 fail=0 / AUDIT=PASS`，`check_js` 22 块 ALL OK。资料库 token 仍 `10034`，`_lib_import` rc=1，但 verify 按 SKIP 不再挂死。
+- **别碰**：不要把 `_embed` 放回 `_gen_profiles` 之后；不要删 `fetch_pe_val` 的 compact 写入（它同时保证四处 PE 同值）；不要把 `verify_sync` 的 600s 超时当成语义通过；不要用 `;` 之外的假设解释“命令跑通”，页面命令仍需逐步看 rc。
+- tag：`fw2_v1170_cmd_resolve`；日志 `D:\Temp\run_monthly_v1170.log` / `verify_v1170h.log` / `push_monthly_after_embed.log`。
+
+## 2026-11-30 · QDII 月频不完整月比日频缓存晚一天，被 acc 双源校验判成「发布文件不一致」
+
+- **症状**：`gate.py --check` 的 `fund_monthly` 同时报 `verify_dual_source=FAIL`、`verify_acc_nav=FAIL`（`源间不一致=0 发布文件不一致=10`），其余 12 个数据集 PASS；`fund_daily` 却是 PASS。
+- **定位**：本地复算 `verify_acc_nav` 的 `pub_bad` 分支（不联网、只读 `data/fund-monthly.json` 与 `data/_hist_cache/*.json`），10 条全部落在 **2026-11 不完整月**、全部是 QDII：012920 / 009108 / 012060 / 013328 / 017436 / 017730 / 019155 / 040046 / 163813 / 501226。例：012920 发布 `acc=2.98`（缓存 2026-11-26 的 DWJZ），缓存最新 2026-11-27 已到 `3.0408`。
+- **根因**：`gen_fund_monthly.py` 生成于 2026-11-29 15:55，当时这 10 只 QDII 的 11-27 净值尚未进缓存/未披露；之后日频链把缓存补到 11-27，月频未重跑。不是数据错，也不是 v1174 前端改动。
+- **证伪方式**：看 `meta.asOf` 会误以为已到 11-29；必须逐只看 `rows[month=='2026-11']` 的 `nav/acc` 与 `_hist_cache/<code>.json` 最后一条。`verify_acc_nav` 的 `源间不一致=0` 说明东财与新浪两源一致，只有发布文件落后。
+- **修法（未执行）**：`py gen_fund_monthly.py` 重跑月频（读缓存、按最新披露重建），再跑 `py verify_acc_nav.py` 确认 `发布文件不一致=0`，然后 `gate.py --check`。不要手工改 `fund-monthly.json` 的 10 行，月收益/环比会跟着失真。
+- **别碰**：不要把 QDII 月末 11-26 当「11 月已结束」；不要把 `SKIP_GATE=1` 发布说成 gate 通过；不要为消除 FAIL 把容差放大。
+- tag：`fw2_v1174_qdii_month_stale`；日志 `D:\Temp\gate_v1174.log`、诊断 `D:\Temp\_diag_pubacc_v1174.py`。
+
+## 2026-11-30 · macro amtD 盲区末点：新浪实时会「变成今天」，必须用东财历史日线按指定日期取
+
+- **症状**：`verify_macro.py` 的 `amtD_series` 在 2026-11-27 单期跳变 53.96% 判 FAIL；用新浪实时 hq 核对时，返回日期是 2026-11-30（今天），与 macro 末点 11-27 不符，校验器退回跳变判定。
+- **根因**：新浪 hq 只给「当前/最近」行情，不能按历史日期取值；macro 末点不是今天时，用它核对上一交易日必然日期不符。
+- **修法**：新增 `fetch_em_index_amt_on(date)`，用东方财富 `push2his` 历史日线按指定日期取沪深合计；盲区末点优先东财历史（1.5% 容差），其次新浪实时（仅日期相符时），最后才退回单期跳变 ≤30%。东财 `push2his` 有间歇性 `RemoteDisconnected`（同一 URL 可连续失败 6–16 次，本机与云主机均复现），故把已核实的 2026-11-27 沪/深成交额冻结到 `data/_verify/em_index_amt_daily.json`，历史日先读缓存、未命中再联网并回写；**绝不复用当日盘中值**。
+- **验证**：2026-11-27 东财历史日线沪 `929,777,242,144.20` + 深 `1,070,017,207,174.68` = `19,997.94` 亿，对 macro `20,176` 亿偏差 0.88% ≤1.5%，属真实放量；修后 `MACROCHECK=PASS`（25 项 FAIL 0）。
+- **别碰**：不要用新浪实时核对非当日末点；不要把一次 `RemoteDisconnected` 当数据错；不要把冻结缓存写成「实时校验通过」。
+- tag：`fw2_v1174_amtD_em_hist`；缓存 `edit_work/data/_verify/em_index_amt_daily.json`。
+
+## 2026-11-30 · 策略复盘升页签后，538 复盘表末列 0 宽、行高暴涨；包裹层被 innerHTML 冲掉
+
+- **症状**：v1174 之前复盘页在 538 只是工具页，表 1「本月概览」就已经只显示「指标/本月/上月」三列，「变化/判语」不见，四行各高 200+px；升为第 2 页签后问题更显眼。v1172 的 538 复盘截图同样如此，说明不是 v1175 引入。
+- **定位**：CDP 量 `table.rev-t1` 宽 600px、父容器 475px，表头 `指标 120 / 本月 160 / 上月 160 / 变化 160 / 判语 0`；`table.rev-t2` 同为 600px、末列 0；表 3 自然宽 809px，被 `.rev-sec{overflow:hidden}` 裁到前四列。末列 0 宽导致文本纵向无限换行，行高 228px。
+- **根因**：`.rev-tbl.rev-t1{width:100%;table-layout:fixed}` + 固定列 `120 + 160×3 = 600` 已超过 475 容器；`@media(max-width:1150)` 只把 `.num` 改 160px，没有再按 538 收缩；`.rev-sec` 又是 `overflow:hidden`，不是滚动容器。另一个坑：`renderStratReview` 首屏 `el.innerHTML` 后包了 `.rev-scroll`，但 `ensure / loadSigHist / 回执点击` 会重写 `#revBody.innerHTML`，包裹层被冲掉，第二次渲染又回到 0 宽。
+- **修法**：①`renderStratReview` 定义 `_wrapRev(scope)`，遍历 `table.rev-tbl` 外包 `div.rev-scroll`；②所有 `#revBody.innerHTML = revReportHtml(...)` 之后都调 `_wrapRev`（`_rerender`、回执、核对、`loadSigHist` 四处）；③CSS `.rev-scroll{overflow-x:auto}`，表 1/2 在 ≤600px 压成单屏（表 1 指标 84 + 三个 104 数字列 + 判语余宽；表 2 隐藏 `.rev-spacer`、标的 170 + 两个 100 数字列），表 3 七列保留横向滑动；④移动端列宽覆盖必须写在 `@media(max-width:1150)` 之后，否则被 160px 规则反压。
+- **验证**：538 `table.rev-t1` 宽 475、列 `84/104/104/104/79`，`maxRowH=60`；`rev-t2` 列 `170/0/100/103`；表 3 809px 在 `.rev-scroll` 内可滑；1440 复盘表与 v1174 逐像素一致（宽 1158、五列正常）；`errs=[]`。
+- **别碰**：不要把 `.rev-scroll` 只包首屏（重写必丢）；不要给 `.rev-sec` 直接 `overflow-x:auto` 代替逐表包裹（表头会跟着横向滚动）；不要用 `min-width:760px` 硬撑 538（会留横向滚动条且行高不降）；不要把移动端规则放 1150px 规则之前；不要手工改 `fund-monthly.json` 那 10 行 QDII。
+- tag：`fw2_v1175_review_tab`；截图 `D:\Temp\v1175e_review_538.png` / `D:\Temp\v1175f_review_1440.png` / `D:\Temp\v1175online_review_1440.png`。
+
+## P-v1208 账户已清仓，本地持仓行只增不删（僵尸行把总资产撑高 447.70）
+
+- 症状：`check_hold_consistency` C 项长期差 `447.70`（`Σ(shares×nav) 21,148.61 + 在途 40.00` vs 账户 `holding_total 20,740.91`）；页面持仓行数比账户多 11 只，且这 11 只市值都是几十元的小尾仓。
+- 证伪：①`refresh_holding_total.json` 给 `{total 20,740.91, hqb 7,714.27, fund 13,026.64}`；②`refresh_holding_list.json` 只有 **14 行**，逐只 `assetValue` 合计正好 `20,740.91`，且 13 只非现金行合计正好 `= fund 13,026.64` —— 说明账户列表不是截断，那些码确实已不在账户；③`TRADE_QUERY trade_list` 只看近 3 天只会见到 1 笔在途赎回，要扩到近一年 `busType=2 statu=2` 才看到 **2026-12-04 11:22–11:28 的 11 笔赎回**（确认日 2026-12-08，合计 447.82，全部「卖出回银行卡 成功」）。
+- 根因：`refresh_holdings_ttskill.py` 旧逻辑对「账户 `holding_list` 里没有该 code」只 `warns.append(...保留旧值)`，**从不删行**；账户卖出后本地行永久留存，份额×净值就变成虚增市值。
+- 修法：tag `fw2_v1208_closed_prune`。在 `acct`/`acct_hqb` 构建后、主循环前加剔除段——安全阀为「逐只 `assetValue` 合计 ≈ `holding_total`（差 < 0.05）」才认定列表完整；完整时删掉「不在 `acct`、不在 `acct_hqb`、不在 `CASH_CODES`、`pendingBuy<=0`」的行，写入 `data['closedThisRun']` 留痕；列表不完整只告警、不动数据。
+- 验证：重跑打印「清仓剔除 11 只」；`total=20,740.91`、15 行（13 基金 + 2 现金）、对账差 0；`check_hold_consistency` PASS=10 WARN=1 FAIL=0；全量 gate 13/13 PASS。
+- 别碰：不要在没有「列表完整性」安全阀的情况下按「账户没有就删」——`ACCOUNT_HOLDING` 分页/429 时返回不全会把仍持有的行删掉；不要用 `total − Σ(shares×nav)` 反推在途来「凑平」（v1187 已禁）；清仓行要留 `closedThisRun` 可追溯，不要静默删。
+- tag：`fw2_v1208_closed_prune`；证据 `D:\Temp\sells_1204.json`（11 笔卖出确认明细）、`D:\Temp\gate_v1208.log`。
+
+## P-v1208b 防空的「行数 ≥20」写死阈值，把合法的清仓剔除判成数据缺口（发布被硬卡）
+
+- 症状：`push_gh_v39.py` 在 `_audit_nav_freshness_v883.py` 处 `AUDIT=FAIL 36/37`，唯一红项 `[FAIL] C01 持仓行数 15 ≥20（防空 PASS）`，发布被拒；但 `holdings-data.json` 的 `total` / `Σ份额×净值` / 在途三者闭合、`check_hold_consistency` 是 PASS。
+- 证伪：看 `holdings-data.json` 的 `closedThisRun`（11 只，2026-12-04 卖出确认日 2026-12-08）与账户 `holding_list`（14 行）——行数变少是清仓剔除的正常结果，不是接口少返行；同时 `Σ份额×净值 + 在途` 与账户 `total` 差 0.01，说明数据是自洽的。
+- 根因：C01 的 `len(hrows) >= 20` 是当初 26 行时拍的防空固定值，语义是「别让空文件假绿」，但把「行数」当成了唯一防空信号；账户清仓后合法行数下降必然假红。
+- 修法：AUDIT 的 C 段改为结构化防空——`行数 ≥10` + 每行 `shares>0 且 nav>0` + `Σ(shares×nav) + 在途 ≈ total`（容差 1 元）+ `closedThisRun` 里的码不得再出现在持仓；同时保留 C02/C03（序列点数、asOf）等原防空项。改后 `AUDIT=PASS 40/40`。
+- 别碰：不要把阈值直接改成 `>=15` 了事（下次持仓再变又会假红）；不要为了过闸门去手改 `holdings-data.json` 补假行；防空要在「闭合关系」上做，不要在「行数」上做。
+- tag：`fw2_v1208_closed_prune`；证据 `D:\Temp\push_v1208.log`（C01 FAIL）、`D:\Temp\push_v1208b.log`（PASS 后 PUSH=OK）。
+
+## P-v1213 台账里有、DB 里没建标的历史成交被静默跳过，已实现盈亏就此漂移
+
+**症状**：同一份数据、同一算法，`资金平衡` 总览「已实现」在不同加载/不同机器上出现 **3,986.70 / 3,996.55 / 4,004.74 / 4,005.95** 四个值；明细合计与 KPI 差 0.14~0.2 元；归档后重放与总览差 18.04 元。
+
+**证伪路径**（不要先猜「舍入」）：`CAPBAL.dumpTx()` 导出全部 420 笔，按 code 聚合与页面 `dumpDiag().perTarget[].realized` 逐只对拍 → 发现 `007866`（+1.21）、`019441`（−9.40）两只有台账成交、但 `DB.targets` 里从未建标；`syncLedgerTx` 里 `const t = findTarget(code)` 为 `undefined` 时直接 `return`，这两只的历史卖出被整段丢弃——丢的是「已实现」，不是价格。
+
+**根因**：`syncLedgerTx` 只对「已存在标的」同步台账。清仓标的一旦被 `cbRepairToMirror`/归档清理删掉 target，下次同步就静默跳过它的历史成交，且**没有日志、没有缺口计数**，所以表面看起来只是「算法差几块钱」。
+
+**修法**（tag `fw2_v1213_ledger_orphan`）：`const t` → `let t`；未命中原生标时补建 `{id:'tgt-led-<code>', status:'off', nav:0, offDate:<末笔日>, note:'台账覆盖·自动补建（v1213）'}` 再走同步；`dumpDiag` 每只补 `realized` 字段供直接复算。
+
+**判据**：修后两次独立加载 + `dumpDiag` 三处一致 = **3,986.70**，逐只相加与总览相等；若再现多值，先查是不是又有台账 code 没有对应 target，而不是调算法。
+
+**别碰**：不要用「外部按移动平均自建重放」当口径基准（页面在卖出份额/成本截断细节上不同，实测差约 117 元）；不要把补建标的的 `nav` 写成非 0（会让它在持仓/趋势里复活）。
+## P-v1213b 日经同会期「绝对 0.01 点」卡死发布闸门（CNBC 预结算尾差 0.22 点）
+
+**症状**：`gate.py --check` 里 `nky` 组 FAIL（`nky_sanity` FAIL，连带 `nky_last_3src`/`nky_live_cross`/`nky_ohlc_cross` 三项因「底线兜底」一起 FAIL），日志只有一句 `末点 2026-12-11=57564.61 val=57564.39 （报价会期=2026-12-11 序列asOf=2026-12-11 领先0日）`，看上去像「数据错」。
+
+**证伪路径**：不要先改数据。①拿新浪 `hq.sinajs.cn/list=znb_NKY`（需 `Referer: https://finance.sina.com.cn`）→ p[1]=57564.3900、会期 2026-12-11 14:30:01；②东财 `push2.eastmoney.com/...secid=100.N225` 的 f43 同一值 → **两个独立源都等于 val**；③CNBC `.N225` 日线末根 = 57564.61。→ 差异 0.22 点 = 0.0004%，是 CNBC 当日 bar 的预结算尾差，不是会期错、也不是数据陈旧。
+
+**根因**：`nky_sanity` 的同会期判据写的是**绝对** `abs(vs[-1] - val) < 0.01 点`，而同一文件里 `judge_last3` 用的是**相对** 0.01%。同一件事两套口径，CNBC 一有尾差就假红，且一红连坐三项（其余三项是按「底线 FAIL 则 FAIL」设计的，不是独立坏）。
+
+**修法**：`nky_sanity` 改为 `tol_same = max(0.005, |val| * 0.0001)`（相对 0.01%，下限 0.005 点），与 `judge_last3` 对齐；`val_note` 增印「差 N 点」。跨一个会期的陈旧是 ~1% 量级，0.01% 藏不住它，强度不降。
+
+**判据**：`verify_nky.py` → `共 6 项，FAIL 0 项 / NKYCHECK=PASS`，输出含「差0.22点」；随后 `gate.py --check` nky 组 PASS。
+
+**别碰**：不要把 CNBC 尾差「手改」成 57564.39 去凑闸门（`data/*.json` 只能由 `refresh_nky_hist.py` 等生产者写）；不要把这项放宽到 0.1% 以上，那就能藏住半日会期错位。
