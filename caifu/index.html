@@ -28256,6 +28256,19 @@ function logicRowHtml(r, d) {
         dHost.innerHTML = window.tgDiscHtml();
         dHost.setAttribute('data-drawn', '1');
       }
+      /* v1275c：登记表是异步 fetch 来的，页头先渲染会出现「区间待载入 / 载入中…」；
+         等 meta 到位后补一次页头重绘（最多等 5 秒，失败就保持原样，不抛错）。 */
+      if (typeof window.tgDiscMeta === 'function' && !window.tgDiscMeta()) {
+        var dTry = 0;
+        var dSync = function () {
+          dTry++;
+          var got = false;
+          try { got = !!window.tgDiscMeta(); } catch (eMeta) { got = false; }
+          if (got) { try { renderStratHead(); } catch (eHead) {} return; }
+          if (dTry < 20) setTimeout(dSync, 250);
+        };
+        setTimeout(dSync, 200);
+      }
     }
     __stratPaneDone[name] = 1;
   }
