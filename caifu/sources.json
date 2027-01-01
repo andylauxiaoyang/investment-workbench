@@ -1,7 +1,7 @@
 {
   "_note": "数据源登记表（DAR: Data-source Authority Registry）。本表按数据集登记已完成双渠道逐值核实的主源/校验源、口径与不变量；未登记于此的数据集由数据管理模块（data/data-mgmt.json）按展示粒度另行登记，两者粒度不同、互不替代。每项登记数据至少 2 个渠道，单源例外须显式披露（PE 10 年分位 / 规模 / 日经历史日线）。渠道性质标注为「监管披露 / 持牌数据商 / 主流平台」；禁止网页随笔、自媒体、搜索结果摘要等不可核验来源。",
-  "version": "1.5",
-  "updated": "2026-11-11",
+  "version": "1.6",
+  "updated": "2027-01-01",
   "tiers": {
     "T0": "监管/交易所/官方机构直属披露（最高权威，无加工）：美国财政部、CBOE、交易所、基金公司",
     "T1": "持牌金融数据商（Wind 万得、理杏仁等，专业授权数据）",
@@ -387,6 +387,52 @@
           "verified": "v846 实跑 4/4 基准、末 10 净值日逐值对拍全等（容差 0.0002）"
         }
       ]
+    },
+    "pb_ratio": {
+      "title": "?A???? 10 ?????",
+      "file": "data/pb-ratio.json",
+      "primary": {
+        "id": "legulegu_bna_api",
+        "tier": "T2",
+        "name": "???? ? ?????????",
+        "url": "https://legulegu.com/api/stock-data/below-net-asset-statistics?marketId=1&token=MD5(YYYY-MM-DD)",
+        "ref": "https://legulegu.com/stockdata/below-net-asset-statistics",
+        "granularity": "??",
+        "field": "belowNetAsset / totalCompany ???100",
+        "note": "2027-01-01 ??? /stockdata/...-data 404??? GET ???? WAF ?? Cookie?????? 401"
+      },
+      "checkers": [
+        {
+          "id": "legulegu_old_snapshot",
+          "tier": "T2",
+          "name": "??????? data/pb-ratio.json?2026-12-27?",
+          "note": "?? 511 ???? 0?????? 1 ?"
+        }
+      ],
+      "verifier": "gen_pb_ratio.py ???????????????>0 ????"
+    },
+    "global_cli": {
+      "title": "OECD ?????? CLI??/?/?/?/?????",
+      "file": "macro-data.json#ushf/globalCli",
+      "primary": {
+        "id": "oecd_sdmx_cli",
+        "tier": "T0",
+        "name": "OECD SDMX ? DSD_STES@DF_CLI?MEASURE=LI / TRANSFORMATION=IX / ADJUSTMENT=AA?",
+        "url": "https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES@DF_CLI,/USA+CHN+JPN+DEU+GBR........?startPeriod=2016-01&format=csvfilewithlabels",
+        "granularity": "??",
+        "field": "OBS_VALUE?CLI ???",
+        "note": "2027-01-01 ?? Python urllib TLS ?????? curl.exe --noproxy * ? URL ?????????"
+      },
+      "checkers": [
+        {
+          "id": "fred_oecd_cli_aa",
+          "tier": "T0",
+          "name": "FRED ? OECD CLI AA ??????",
+          "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=USALOLITOAASTSAM,CHNLOLITOAASTSAM,JPNLOLITOAASTSAM,DEULOLITOAASTSAM,GBRLOLITOAASTSAM",
+          "note": "655 ?????????? 0.0001???????????"
+        }
+      ],
+      "verifier": "gen_global_cli.py ????? OECD????????? + ???? curl ??"
     }
   },
   "incidents": [
@@ -532,6 +578,14 @@
       "severity": "中",
       "found": "v845 审计判定「screen-pool 40 只与 fund-profiles 62 只 pePct 全空」，实为审计口径 bug：把 funds 字典当列表遍历，字典迭代得到字符串 key 导致恒空。实际 5/25、1/40、11/62 有值，日期停在 2026-10-30；真缺口是 fetch_pe_val.py / gen_index_bench.py / gen_index_bench_extra.py 本地已不存在却仍写在页面指令里，供给无法刷新。",
       "fix": "v846 用户拍板 A：重建三脚本、挂进 refresh_all 日频链、四处数据同写、双渠道逐值对拍、新增 _audit_pe_chain_v846.py 静态硬卡；口径沿用 v625 白名单制未扩大。"
+    },
+    {
+      "id": "INC-2027-01-01-v1303",
+      "dataset": "pb_ratio / globalCli",
+      "severity": "?",
+      "found": "2027-01-01 ?? pb_ratio ? globalCli ???????????? 404??? OECD SDMX Python urllib TLS ?? 62s ?????????????????? kept_old?",
+      "rootCause": "pb_ratio ??????? + WAF ?? Cookie ???globalCli ???????? Python TLS ?????curl --noproxy * ? URL 4.8s HTTP 200??",
+      "fix": "v1303 ???????????? 511 ?? 0?? curl ???655 ?? 0?FRED ?????? 0.0001???? kept_old???????????DAR ?????"
     }
   ]
 }
