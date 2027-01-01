@@ -3228,6 +3228,9 @@ window.HS_name = function (code) {
       window[cb] = (data) => { cleanup(); resolve(data); };
       s.onerror = () => { cleanup(); reject(new Error('jsonp error')); };
       to = setTimeout(() => { cleanup(); reject(new Error('jsonp timeout')); }, 8000);
+      /* fw2_v1295c_noref：东财公告接口按 Referer 反爬——带 Referer: https://…github.io 实测 HTTP 567（text/html），
+         本地 http 页面 / 无 Referer 均 200。script 标签设 no-referrer 去 Referer，才能拿到 200。 */
+      s.referrerPolicy = 'no-referrer';
       s.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'cb=' + cb;
       document.head.appendChild(s);
     });
@@ -3242,6 +3245,7 @@ window.HS_name = function (code) {
       window[cb] = (data) => { cleanup(); resolve(data); };
       s.onerror = () => { cleanup(); reject(new Error('jsonp error')); };
       to = setTimeout(() => { cleanup(); reject(new Error('jsonp timeout')); }, 8000);
+      s.referrerPolicy = 'no-referrer';
       s.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + (cbKey || 'cb') + '=' + cb;
       document.head.appendChild(s);
     });
