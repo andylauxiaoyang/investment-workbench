@@ -38,7 +38,7 @@ next:
 **v1296 已发布（徽标 v1296，head commit `d7d80dee4211`（首笔 `e801af3e1a2f`））**：资讯页五源齐（新浪 40 / 金十 19 / 华尔街见闻 35 / 交易所公告 37 / 公司公告·IR 6），新增「持仓新闻」页签（10 只持仓基金 → 24 只重仓股 + 4 个标的指数 → 254 条，窗口 14 天）。关键机制：**金十与持仓新闻都由 `gen_news_feed.py` 服务端取数落盘、随页面发布**，浏览器只读同源 JSON —— 这是本工程处理「接口要自定义头 / 按 Referer 反爬 / 不给 ACAO」的通用解法。
 复检：`py gen_news_feed.py`（约 40s，出两份 JSON，打印每只基金的重仓股数与新闻条数）→ `py D:\Temp\probe1228\probe_v1296.py 9926+ "http://127.0.0.1:8823/index.html?view=news&t=…"`（徽标 v1296 / 五源 / 点「持仓新闻」看分组）/ `probe_v1296w.py`（展开 + 538 溢出）。
 下一步候选（均待你点头）：① 金十/持仓新闻要不要进 21:30 自动刷新（现在要手动 `py refresh_all.py` 或单跑 `gen_news_feed.py`）；② 持仓新闻要不要加「只看重要 / 按标的（重仓股）筛选 / 按基金折叠」；③ 这个模块要不要从资讯页内页签**提为一级导航模块**（当前是页签，改动小、随时可提）；④ ⑧ 准入规则拆分（页内二级页签 / 磁贴第 11 颗 / 只折叠瘦身）；⑤ 538 下总纲磁贴折 3 行 125px 要不要压 2 行；⑥ 日频数据自 12-27 未刷（`watchlist` 69 天、`ledger_import` 16 天）。
-ver: v1303
+ver: v1304
 prev: **【v1300 2027-01-01】持仓新闻从「重仓股为主」改成三层取数——①本基金层（ETF 联接/指数基金定位它跟踪的场内 ETF，取该 ETF 自己的资金净流入/成交额/份额/涨跌）；②标的指数层（指数涨跌/点位/期货）；③重仓股层（个股新闻，不变）。（已发布，徽标 v1300，head commit `92e26b937d99`，tag `fw2_v1300_fundnews`）。**
 **你的原话**：「新闻里只能抓取华尔街见闻的资讯吗？」→ 逐源实测三条硬结论：① 新浪 `feed.mix.sina.com.cn/api/roll/get` 响应**不带 `Access-Control-Allow-Origin`**，浏览器 fetch 必被 CORS 拦，但它认 `callback=`（返回 `try{cb(...)}`，数据是当天 09:54 的）；② 东财 `np-anotice-stock.eastmoney.com/api/security/ann` 带 `Origin` 是 200 + `ACAO:*`、认 `cb=`，但线上 https 页面 27–84ms 就 `Failed to fetch`；③ 金十 `flash-api.jin10.com` 不带 `x-app-id` / `x-version` → 502，带上才 200，而自定义头触发跨域预检、服务端不给 `ACAO`、也不认 callback → 浏览器里必然 0 条。你回 **「A（推荐）」**。
 **落地**：① `newsSina` 改走 `jsonpCb(url, 'callback')`，`newsAnnouncement` / `newsIR` 逐只股票走 `jsonp(u)`（东财认 `cb=`）；两个 jsonp 助手回调名前缀统一 `cbk`（**实测新浪在回调名以下划线开头 `_cb…` 时永不回调**）并各加 8s 超时 reject，避免任一源不回调把整页挂死；② `NEWS_SOURCES` 的 jin10 加 `dead: true` + `why`（接口强制自定义头、跨域预检必被拦、不支持 JSONP），`aggregateNews` 不再发起该源请求，`renderNewsSourceChips` 在 chip 后加琥珀色「源不可用」小徽标 + `title` 原因；③ 徽标 v1294 → v1295。
@@ -58,6 +58,8 @@ updated: 2027-01-01
 个人投资管理项目。
 
 ## 当前进度
+
+- **【v1304 2027-01-01 · ledger_import 批次1 逐笔确认识别补录（B 闭合第 1 批，已发布）】** 用户拍板 B 闭合。`trade_list` 拉到全历史 419 笔成功流水；逐笔 `trade_detail` 因 ttskill 网关 `HTTP 429: skill 每日调用次数已达上限` 当日无法拉全，已缓存 101 笔（2026-11-18～12-31 窗口 89 笔 100% 覆盖）。按 v1209 口径逐笔确认（815 超级转换拆转出/转入，143 现金分红 side=div），逐只硬卡「新净份额闭合或差不恶化」后采纳 14 只、挂账 5 只（012752/016452/019172/019736/539001）：台账 209→233 笔，账户非现金闭合 9/11→**10/11**（017641/020712/022676/022438/096001 归零闭合），016452 仍挂账；`ledger_import` asOf=2027-01-01 lag=0。门禁四件套 + `check_hold_consistency` PASS=10 FAIL=0 + `verify_manifest` 46 全对齐。余 330 笔历史确认明细待配额恢复后续作。
 
 - **【v1303 2027-01-01 · 两条境外源挂账清零（已发布，徽标 v1302→v1303）】** 用户「把 pb_ratio 和 globalCli 也修了」。逐源实测后按硬规则「同口径替源 + 重叠逐值对拍」落地，未放宽口径、未伪造：① `gen_pb_ratio.py` 原 `/stockdata/below-net-asset-statistics-data` 已 404，从官方页面 JS（`lg-charts-market-net-asset-v5.js`）定位新端点 `GET /api/stock-data/below-net-asset-statistics?marketId=1&token=MD5(YYYY-MM-DD)`，且须先取页面建立 WAF 会话 Cookie（否则 401 `invalid_token`）；字段 `belowNetAsset/totalCompany/date` 完全不变，与旧 `pb-ratio.json` **重叠 511 周逐值差 0**（仅窗口滚动 1 周，末周 2027-01-03 = 12.36%），写盘前内建重叠对拍硬卡；② `gen_global_cli.py` 源端并未失效——本机 Python urllib 对 `sdmx.oecd.org` TLS 握手 62s 超时，改用 `curl.exe --noproxy '*'` 同 URL 4.8s HTTP 200，**原官方源/原口径不变**；与旧值（含 `kept_old`）**655 月逐值差 0**，另用 FRED 同口径 AA 五序列（`*LOLITOAASTSAM`）做第二渠道核对，655 重叠月最大绝对差 0.0001（纯四位小数舍入），写盘前内建重叠对拍硬卡并清除 `kept_old`。同步 `_rebuild_macro_snap.py` / `_make_bundle.py` / `_gen_data_mgmt.py`：`data-mgmt.json` `refreshFailed=[]`、`refreshDegraded=[]`，`pb_ratio`/`us_fsi` 均 `lag=0 status=ok`。门禁四件套 + 五条静态审计 + nav-freshness 39/39 + `_embed_v186_assets --check` 全绿。
 
